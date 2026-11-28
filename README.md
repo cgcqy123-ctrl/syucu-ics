@@ -13,7 +13,7 @@
 
 ## GitHub Release 自动更新
 
-exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网页底部显示当前版本/最新版本；点击「下载并安装」会下载并校验 SHA-256，退出程序后自动替换 exe，下次启动生效。命令行也可执行 `syucu-ics.exe update --download`。
+exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网页底部显示当前版本/最新版本；点击「前往 Release 下载」会打开 GitHub Release 页面，下载最新 exe 后手动替换即可。命令行仍可执行 `syucu-ics.exe update` 检查版本。
 
 ## 1. 环境要求
 
@@ -256,4 +256,4 @@ Release 资源：
 - `syucu-ics.exe`：单文件可执行程序（内置 Python 与依赖，无需目标电脑安装依赖）
 - `syucu-ics.exe.sha256`：自动更新校验用的 SHA-256 摘要
 
-更新流程：exe 启动时检查该仓库最新 Release；点击「下载并安装」后下载 exe 并校验摘要，退出程序后自动替换，下次启动生效。
+更新流程：exe 启动时检查该仓库最新 Release；点击「前往 Release 下载」后打开 GitHub Release 页面，手动下载并替换 exe。

@@ -282,13 +282,26 @@ class CdpBrowser:
             self._close_launch_log()
 
     def is_alive(self) -> bool:
-        """浏览器是否仍在运行（自己启动时看进程；仅连接时看 WebSocket 是否建立）。"""
+        """浏览器是否仍在运行。
+
+        Edge 可能把启动参数转交给后台进程后退出启动器；此时 Popen.poll()
+        会显示已退出，但浏览器与 CDP 端口仍然正常。因此启动器退出后还要探测
+        调试端口，避免误判为“浏览器窗口已被关闭”。
+        """
         if self._closed:
             return False
+        if self._ws is not None:
+            return True
         process = self._process
-        if process is not None:
-            return process.poll() is None
-        return self._ws is not None
+        if process is None:
+            return False
+        if process.poll() is None:
+            return True
+        try:
+            self._http_json("/json/version", timeout=0.8)
+            return True
+        except (OSError, ValueError, TimeoutError):
+            return False
 
     # -------------------------------------------------------------- CDP 调用
     def call(self, method: str, **params: Any) -> dict:
@@ -534,16 +547,17 @@ class CdpBrowser:
             ) from exc
 
     def _wait_for_devtools(self) -> bool:
-        """轮询 ``/json/version`` 直到调试端口可用或超时。"""
+        """轮询 ``/json/version`` 直到调试端口可用或超时。
+
+        Edge 可能退出启动器进程但把调试端口交给后台浏览器，所以这里的进程
+        退出不再立即判定失败，而是继续等端口就绪直到超时。
+        """
         deadline = time.monotonic() + _READY_TIMEOUT
         while time.monotonic() < deadline:
-            process = self._process
-            if process is not None and process.poll() is not None:
-                return False
             try:
                 self._http_json("/json/version")
                 return True
-            except (OSError, ValueError):
+            except (OSError, ValueError, TimeoutError):
                 time.sleep(0.25)
         return False
 

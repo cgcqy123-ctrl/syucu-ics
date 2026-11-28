@@ -143,22 +143,12 @@
     $("update-message").textContent = data.message || "";
     const status = data.status || "idle";
     const available = Boolean(data.available);
-    const pending = Boolean(data.pending);
     const frozen = data.frozen !== false;
-    $("btn-update-download").hidden = !(frozen && available && status !== "downloading" && !pending);
-    $("btn-update-install").hidden = !(frozen && pending);
-    const progress = $("update-progress");
-    if (status === "downloading" && Number(data.bytes_total) > 0) {
-      progress.hidden = false;
-      const percent = Math.min(100, Math.round((Number(data.bytes_downloaded) / Number(data.bytes_total)) * 100));
-      $("update-progress-bar").style.width = percent + "%";
-      $("update-detail").textContent = formatBytes(data.bytes_downloaded) + " / " + formatBytes(data.bytes_total) + "（" + percent + "%）";
-    } else {
-      progress.hidden = true;
-      const notes = (data.notes || "").replace(/\s+/g, " ").trim().slice(0, 160);
-      $("update-detail").textContent = notes || (data.url || "");
-    }
-    // 链接由页面固定指向 GitHub Release，避免动态写入外部资源地址。
+    // 自动更新改为直接跳转 Release 下载：不再展示下载进度/自动安装按钮。
+    $("btn-update-download").hidden = !(frozen && available && status !== "checking");
+    $("update-progress").hidden = true;
+    const notes = (data.notes || "").replace(/\s+/g, " ").trim().slice(0, 160);
+    $("update-detail").textContent = notes || "点击「前往 Release 下载」获取最新 exe。";
   }
 
   async function loadUpdate() {
@@ -177,7 +167,6 @@
     try {
       const data = await requestJson(path, { method: "POST", body: JSON.stringify({}), headers: { "Content-Type": "application/json" } });
       renderUpdate(data);
-      if (path.indexOf("install") !== -1) showAlert("更新已安排：关闭本工具后自动安装，下次启动生效。", "ok");
     } catch (err) {
       showAlert("更新操作失败：" + err.message, "error");
     } finally {
@@ -641,8 +630,9 @@
   function bindEvents() {
     $("btn-refresh-status").addEventListener("click", loadStatus);
     $("btn-update-check").addEventListener("click", function () { updateAction("/api/update/check", this); });
-    $("btn-update-download").addEventListener("click", function () { updateAction("/api/update/download", this); });
-    $("btn-update-install").addEventListener("click", function () { updateAction("/api/update/install", this); });
+    $("btn-update-download").addEventListener("click", function () {
+      window.open("/api/update/release", "_blank", "noopener");
+    });
     $("btn-reopen-cookie").addEventListener("click", function () {
       const section = $("cookie-section");
       section.scrollIntoView({ behavior: "smooth", block: "start" });

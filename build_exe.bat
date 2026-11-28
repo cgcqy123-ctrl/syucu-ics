@@ -29,10 +29,10 @@ echo [提示] 清理旧构建 ...
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
 
-echo [提示] 写入版本信息 v1.2.0 ...
+echo [提示] 写入版本信息 v1.2.1 ...
 > version_info.txt echo VSVersionInfo(
 >>version_info.txt echo   ffi=FixedFileInfo(
->>version_info.txt echo     filevers=(1, 2, 0, 0), prodvers=(1, 2, 0, 0),
+>>version_info.txt echo     filevers=(1, 2, 1, 0), prodvers=(1, 2, 1, 0),
 >>version_info.txt echo     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1,
 >>version_info.txt echo     subtype=0x0, date=(0, 0)
 >>version_info.txt echo   ),
@@ -41,11 +41,11 @@ echo [提示] 写入版本信息 v1.2.0 ...
 >>version_info.txt echo       StringTable('040904b0', [
 >>version_info.txt echo         StringStruct('CompanyName', 'syucu-ics'),
 >>version_info.txt echo         StringStruct('FileDescription', '沈阳城市建设学院教务系统日程生成器'),
->>version_info.txt echo         StringStruct('FileVersion', '1.2.0'),
+>>version_info.txt echo         StringStruct('FileVersion', '1.2.1'),
 >>version_info.txt echo         StringStruct('InternalName', 'jwxt-ics'),
 >>version_info.txt echo         StringStruct('OriginalFilename', 'jwxt-ics.exe'),
 >>version_info.txt echo         StringStruct('ProductName', 'syucu-ics'),
->>version_info.txt echo         StringStruct('ProductVersion', '1.2.0')
+>>version_info.txt echo         StringStruct('ProductVersion', '1.2.1')
 >>version_info.txt echo       ])
 >>version_info.txt echo     ]),
 >>version_info.txt echo     VarFileInfo([VarStruct('Translation', [1033, 1200])])
