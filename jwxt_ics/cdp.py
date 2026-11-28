@@ -19,6 +19,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -67,6 +68,28 @@ def _existing_file(path: str | None) -> str | None:
         return None
     return None
 
+
+def _is_bundled_browser(browser: str) -> bool:
+    """判断浏览器是否来自随 exe 内置的 vendor/chromium。"""
+    text = str(browser).replace("\\", "/").lower()
+    return "/vendor/chromium/" in text
+
+def _bundled_browser_path() -> str | None:
+    """返回随 exe 内置的 Chromium 可执行文件路径（没有则返回 None）。"""
+    roots: list[Path] = []
+    bundle_dir = getattr(sys, "_MEIPASS", None)
+    if bundle_dir:
+        roots.append(Path(bundle_dir))
+    # 源码运行时也支持项目内 vendor/chromium 目录。
+    roots.append(Path(__file__).resolve().parent.parent)
+    for root in roots:
+        for relative in (Path("vendor") / "chromium" / "chrome.exe",
+                         Path("vendor") / "chromium" / "chrome-win64" / "chrome.exe"):
+            candidate = root / relative
+            found = _existing_file(str(candidate))
+            if found:
+                return found
+    return None
 
 def _default_browser_path() -> str | None:
     """读取 Windows 当前默认浏览器的可执行文件路径（非 Windows 返回 None）。"""
@@ -122,10 +145,11 @@ def find_browser() -> str | None:
 
     顺序：
     1. 环境变量 JWXT_BROWSER（手动指定优先）；
-    2. Windows 系统默认浏览器（仅当它是 Edge / Chrome / Chromium 等 Chromium 内核）；
-    3. 系统已安装的 Edge（含 EdgeCore/<版本>/msedge.exe 安装方式）；
-    4. 系统已安装的 Chrome；
-    5. PATH 中的 msedge / chrome / chromium。
+    2. 随 exe 内置的 Chromium（vendor/chromium/chrome.exe）；
+    3. Windows 系统默认浏览器（仅当它是 Edge / Chrome / Chromium 等 Chromium 内核）；
+    4. 系统已安装的 Edge（含 EdgeCore/<版本>/msedge.exe 安装方式）；
+    5. 系统已安装的 Chrome；
+    6. PATH 中的 msedge / chrome / chromium。
 
     不直接调用 WebView2 Runtime：msedgewebview2.exe 必须由宿主程序创建
     WebView2 控件才能工作，不能作为独立浏览器启动。
@@ -133,6 +157,11 @@ def find_browser() -> str | None:
     env_path = _existing_file(os.environ.get("JWXT_BROWSER", "").strip())
     if env_path:
         return env_path
+
+    # 内置 Chromium 优先：版本固定，不受目标电脑是否安装浏览器影响。
+    bundled = _bundled_browser_path()
+    if bundled:
+        return bundled
 
     default_browser = _default_browser_path()
     if default_browser and _is_chromium_browser(default_browser):
@@ -479,42 +508,48 @@ class CdpBrowser:
 
         default_profile = self._profile_dir is None
         self._profile_dir = self._profile_dir or (config.data_dir() / "chrome-profile")
-        first_hint = self._attempt_launch(browser, self._profile_dir, url)
-        if first_hint is None:
-            return
-        # 首次失败：若是默认 profile，可能是被另一个浏览器实例占用，换目录重试一次
-        if not default_profile:
-            raise CdpError(first_hint)
-        fallback = config.data_dir() / f"chrome-profile-{time.strftime('%Y%m%d-%H%M%S')}"
-        second_hint = self._attempt_launch(browser, fallback, url)
-        if second_hint is None:
-            self._profile_dir = fallback
-            return
+        bundled = _is_bundled_browser(browser)
+        profiles = [self._profile_dir]
+        if default_profile:
+            profiles.append(config.data_dir() / f"chrome-profile-{time.strftime('%Y%m%d-%H%M%S')}")
+        last_hint = ""
+        for profile in profiles:
+            variants: list[tuple[tuple[str, ...], float]] = [((), _READY_TIMEOUT)]
+            if bundled:
+                # 受限环境（沙箱/远程桌面）下 Chromium 可能无法创建沙箱子进程：
+                # 先用较短超时尝试正常沙箱，失败后立即用 --no-sandbox 重试。
+                variants = [((), 8.0), (("--no-sandbox",), _READY_TIMEOUT)]
+            for extra_args, ready_timeout in variants:
+                last_hint = self._attempt_launch(browser, profile, url, extra_args, ready_timeout) or ""
+                if not last_hint:
+                    self._profile_dir = profile
+                    return
         raise CdpError(
-            second_hint
+            (last_hint or "浏览器启动失败")
             + "。请确认浏览器未被安全软件/企业策略禁止远程调试，"
             "或手动关闭残留的浏览器进程后重试"
         )
 
-    def _attempt_launch(self, browser: str, profile: Path, url: str) -> str | None:
+
+    def _attempt_launch(self, browser: str, profile: Path, url: str, extra_args: tuple[str, ...] = (), ready_timeout: float = _READY_TIMEOUT) -> str | None:
         """尝试启动一次浏览器；成功返回 ``None``，失败返回中文错误提示并清理进程。"""
         try:
             profile.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             return f"无法创建浏览器用户数据目录 {profile}：{exc}"
-        process = self._launch_process(browser, profile, url)
+        process = self._launch_process(browser, profile, url, extra_args)
         self._process = process
-        if self._wait_for_devtools():
+        if self._wait_for_devtools(ready_timeout):
             return None
         self._kill_process_tree(process)
         self._process = None
         hint = self._read_launch_stderr()
         return hint or (
-            f"浏览器启动后 {_READY_TIMEOUT:.0f} 秒内未能连接调试端口 "
+            f"浏览器启动后 {ready_timeout:.0f} 秒内未能连接调试端口 "
             f"127.0.0.1:{self._port}（可能被安全软件或企业策略拦截）"
         )
 
-    def _launch_process(self, browser: str, profile: Path, url: str) -> subprocess.Popen[bytes]:
+    def _launch_process(self, browser: str, profile: Path, url: str, extra_args: tuple[str, ...] = ()) -> subprocess.Popen[bytes]:
         """用受控参数启动浏览器子进程。"""
         args = [
             browser,
@@ -523,6 +558,7 @@ class CdpBrowser:
             "--no-first-run",
             "--no-default-browser-check",
             "--new-window",
+            *extra_args,
             url,
         ]
         self._close_launch_log()
@@ -546,13 +582,13 @@ class CdpBrowser:
                 "请确认浏览器已正确安装，且未被安全软件拦截"
             ) from exc
 
-    def _wait_for_devtools(self) -> bool:
+    def _wait_for_devtools(self, timeout: float = _READY_TIMEOUT) -> bool:
         """轮询 ``/json/version`` 直到调试端口可用或超时。
 
         Edge 可能退出启动器进程但把调试端口交给后台浏览器，所以这里的进程
         退出不再立即判定失败，而是继续等端口就绪直到超时。
         """
-        deadline = time.monotonic() + _READY_TIMEOUT
+        deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             try:
                 self._http_json("/json/version")

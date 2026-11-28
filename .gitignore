@@ -11,3 +11,10 @@ build/
 __pycache__/
 *.pyc
 
+
+# 内置 Chromium 体积过大，不提交源码仓库（仅打包进 exe / Release）
+vendor/chromium/
+
+# Release 资产本地生成，不提交
+dist/*.exe
+dist/*.sha256

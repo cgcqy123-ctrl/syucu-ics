@@ -42,10 +42,10 @@ def _today() -> date:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="jwxt-ics",
+        prog="syucu-ics",
         description="沈阳城市建设学院教务系统本周课表 → ICS 日历文件工具",
     )
-    parser.add_argument("--version", action="version", version=f"jwxt-ics {__version__}")
+    parser.add_argument("--version", action="version", version=f"syucu-ics {__version__}")
     sub = parser.add_subparsers(dest="command")
 
     p_serve = sub.add_parser("serve", help="启动本地网页服务（默认）")

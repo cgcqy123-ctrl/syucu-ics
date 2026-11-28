@@ -629,6 +629,12 @@
   // -------------------------------------------------------------- 事件
   function bindEvents() {
     $("btn-refresh-status").addEventListener("click", loadStatus);
+    $("btn-shutdown").addEventListener("click", function () {
+      if (!window.confirm("确定关闭 syucu-ics 吗？关闭后课表导出需重新启动。")) return;
+      fetch("/api/shutdown", { method: "POST" }).finally(function () {
+        document.body.innerHTML = "<p style=\"padding:40px;text-align:center\">程序已关闭，可以关闭此页面。</p>";
+      });
+    });
     $("btn-update-check").addEventListener("click", function () { updateAction("/api/update/check", this); });
     $("btn-update-download").addEventListener("click", function () {
       window.open("/api/update/release", "_blank", "noopener");

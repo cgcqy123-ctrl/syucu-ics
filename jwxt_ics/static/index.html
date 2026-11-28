@@ -35,10 +35,10 @@
 
       <h3>① 扫码登录（打开登录窗口）</h3>
       <p class="hint">
-        点「扫码登录」后会打开<strong>系统默认浏览器</strong>窗口：<strong>先进入今日校园完成扫码</strong>，
+        点「扫码登录」后会打开<strong>内置 Chromium</strong> 浏览器窗口：<strong>先进入今日校园完成扫码</strong>，
         再在窗口中进入<strong>【教务系统】</strong>，使用<strong>学号/账号和密码</strong>登录，
         进入教务系统主页后，<strong>回到本页点击「获取 Cookie」按钮</strong>。
-        工具不会自动获取，窗口最长保持 5 分钟。
+        程序自带浏览器内核，无需另装浏览器；窗口最长保持 5 分钟。
       </p>
       <div class="row">
         <button id="btn-qr-start" class="btn btn-primary" type="button">扫码登录</button>
@@ -129,7 +129,10 @@
     </div>
   </section>
 
-  <footer class="foot">本地运行 · 127.0.0.1 · 不经过任何第三方服务器</footer>
+  <footer class="foot">
+    本地运行 · 127.0.0.1 · 不经过任何第三方服务器
+    <button id="btn-shutdown" class="btn btn-ghost btn-xs" type="button">关闭程序</button>
+  </footer>
 
   <script src="/static/app.js"></script>
 </body>

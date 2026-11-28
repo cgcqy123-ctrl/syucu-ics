@@ -795,6 +795,9 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/qr/cancel":
             self._api_qr_cancel()
             return
+        if path == "/api/shutdown":
+            self._api_shutdown()
+            return
         raise ApiError(404, "NOT_FOUND", "接口不存在")
 
     # -- 发送响应 ---------------------------------------------------------
@@ -1112,6 +1115,11 @@ class AppHandler(BaseHTTPRequestHandler):
             payload["warning"] = result["warning"]
         _LOGGER.info("用户手动获取扫码 Cookie 成功（第 %s 周，%d 门课程）", result["week"], result["courses"])
         self._send_json(200, payload)
+
+    def _api_shutdown(self) -> None:
+        """关闭本地程序（无控制台窗口时使用）。"""
+        self._send_json(200, {"ok": True, "message": "程序即将关闭"})
+        threading.Timer(0.4, lambda: os._exit(0)).start()
 
     def _api_qr_cancel(self) -> None:
         """取消扫码登录会话。"""

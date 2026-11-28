@@ -29,10 +29,10 @@ echo [提示] 清理旧构建 ...
 if exist build rmdir /s /q build
 if exist dist rmdir /s /q dist
 
-echo [提示] 写入版本信息 v1.2.1 ...
+echo [提示] 写入版本信息 v1.3.0 ...
 > version_info.txt echo VSVersionInfo(
 >>version_info.txt echo   ffi=FixedFileInfo(
->>version_info.txt echo     filevers=(1, 2, 1, 0), prodvers=(1, 2, 1, 0),
+>>version_info.txt echo     filevers=(1, 3, 0, 0), prodvers=(1, 3, 0, 0),
 >>version_info.txt echo     mask=0x3f, flags=0x0, OS=0x40004, fileType=0x1,
 >>version_info.txt echo     subtype=0x0, date=(0, 0)
 >>version_info.txt echo   ),
@@ -41,11 +41,11 @@ echo [提示] 写入版本信息 v1.2.1 ...
 >>version_info.txt echo       StringTable('040904b0', [
 >>version_info.txt echo         StringStruct('CompanyName', 'syucu-ics'),
 >>version_info.txt echo         StringStruct('FileDescription', '沈阳城市建设学院教务系统日程生成器'),
->>version_info.txt echo         StringStruct('FileVersion', '1.2.1'),
->>version_info.txt echo         StringStruct('InternalName', 'jwxt-ics'),
->>version_info.txt echo         StringStruct('OriginalFilename', 'jwxt-ics.exe'),
+>>version_info.txt echo         StringStruct('FileVersion', '1.3.0'),
+>>version_info.txt echo         StringStruct('InternalName', 'syucu-ics'),
+>>version_info.txt echo         StringStruct('OriginalFilename', 'syucu-ics.exe'),
 >>version_info.txt echo         StringStruct('ProductName', 'syucu-ics'),
->>version_info.txt echo         StringStruct('ProductVersion', '1.2.1')
+>>version_info.txt echo         StringStruct('ProductVersion', '1.3.0')
 >>version_info.txt echo       ])
 >>version_info.txt echo     ]),
 >>version_info.txt echo     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -54,11 +54,12 @@ echo [提示] 写入版本信息 v1.2.1 ...
 
 echo [提示] 开始打包（第一次较慢，请耐心等待）...
 python -m PyInstaller ^
-    --noconfirm --clean --onefile --console ^
+    --noconfirm --clean --onefile --windowed ^
     --name syucu-ics ^
     --version-file version_info.txt ^
     --runtime-tmpdir .data/pyi-runtime ^
     --add-data "jwxt_ics/static;jwxt_ics/static" ^
+    --add-data "vendor/chromium;vendor/chromium" ^
     --hidden-import websockets.sync.client ^
     --hidden-import websockets.sync.server ^
     --exclude-module tkinter ^

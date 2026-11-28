@@ -4,7 +4,7 @@
 
 * 源码运行时：项目根目录下 ``.data/``；
 * 打包成单文件 exe 运行时：exe 同目录下 ``.data/``（若不可写则回退到
-  ``%LOCALAPPDATA%\\jwxt-ics\\.data``）。
+  ``%LOCALAPPDATA%\\syucu-ics\\.data``）。
 
 可用环境变量 ``JWXT_CONFIG`` 覆盖配置文件路径、``JWXT_DATA_DIR`` 覆盖数据目录（测试用）。
 """
@@ -52,7 +52,7 @@ def _fallback_data_dir() -> Path:
     """exe 目录不可写时的用户级回退目录。"""
     base = os.environ.get("LOCALAPPDATA")
     root = Path(base) if base else Path.home() / "AppData" / "Local"
-    return root / "jwxt-ics" / ".data"
+    return root / "syucu-ics" / ".data"
 
 
 def data_dir() -> Path:

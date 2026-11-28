@@ -14,6 +14,7 @@ import shutil
 import sys
 import time
 import unittest
+from pathlib import Path
 from typing import Any, Callable
 from unittest import mock
 
@@ -22,6 +23,8 @@ from jwxt_ics import config
 from jwxt_ics.cdp import CdpBrowser, CdpError, find_browser
 from jwxt_ics.qrlogin import QrLoginError, QrLoginSession
 from tests.mock_cdp_server import PNG_1X1, MockCdpServer
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 LOGIN_URL = "https://vpn.syucu.edu.cn/login"
 TARGET_COOKIE = "wengine_vpn_ticketvpn_syucu_edu_cn"
@@ -325,6 +328,24 @@ class LaunchLogicTest(unittest.TestCase):
                 self.assertEqual(browser.pid, 4242)
         finally:
             browser._process = None  # 假进程不参与真实 taskkill
+            browser.stop()
+
+    def test_bundled_browser_retries_without_sandbox(self) -> None:
+        launched: list[list[str]] = []
+        browser = CdpBrowser(browser_path=str(PROJECT_ROOT / "vendor" / "chromium" / "chrome.exe"))
+        browser._port = 5998
+        fake_popen = self._make_fake_popen(launched)
+        try:
+            with mock.patch.object(cdp_module.config, "data_dir", return_value=self.tmp_root), \
+                    mock.patch.object(cdp_module.subprocess, "Popen", side_effect=fake_popen), \
+                    mock.patch.object(CdpBrowser, "_wait_for_devtools", side_effect=[False, True]), \
+                    mock.patch.object(CdpBrowser, "_kill_process_tree", return_value=None):
+                browser._launch_browser(LOGIN_URL)
+                self.assertEqual(len(launched), 2)
+                self.assertNotIn("--no-sandbox", launched[0])
+                self.assertIn("--no-sandbox", launched[1])
+        finally:
+            browser._process = None
             browser.stop()
 
     def test_explicit_profile_does_not_retry(self) -> None:

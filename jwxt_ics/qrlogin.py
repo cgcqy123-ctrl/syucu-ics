@@ -248,12 +248,12 @@ class QrLoginSession:
             if self._auto_capture:
                 self._set_state(
                     "waiting_scan",
-                    "已打开系统默认浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。登录成功后会自动获取 Cookie。",
+                    "已打开受控浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。登录成功后会自动获取 Cookie。",
                 )
             else:
                 self._set_state(
                     "waiting_scan",
-                    "已打开系统默认浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。进入教务系统主页后，"
+                    "已打开受控浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。进入教务系统主页后，"
                     "请回到本页点击「获取 Cookie」按钮。",
                 )
             self._poll_loop(browser)

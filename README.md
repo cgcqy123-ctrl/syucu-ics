@@ -1,11 +1,11 @@
-# jwxt-ics：教务课表 → ICS 日历工具
+# syucu-ics：沈阳城市建设学院教务系统日程生成器
 
 把**沈阳城市建设学院教务系统**（WebVPN + 正方 jsxsd）首页的**本周课表**自动抓取并生成标准 `.ics` 日历文件，
 可导入手机 / 电脑日历（iPhone、安卓、Outlook、Windows 日历等）。
 
 - ✅ 本周实际课表（不是学期模板）：日期、节次起止时间、上课地点全部来自教务系统当周数据
 - ✅ 本地网页界面（默认 <http://127.0.0.1:8765>），无需联网账号，Cookie 只存本机
-- ✅ **扫码获取 Cookie**：调用系统默认浏览器（Edge/Chrome 等 Chromium 内核），进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
+- ✅ **扫码获取 Cookie**：exe 内置 Chromium 内核，进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
 - ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
 - ✅ 纯 Python 标准库 + requests/lxml/websockets，无云端服务、无第三方日历库
 
@@ -18,7 +18,7 @@ exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网�
 ## 1. 环境要求
 
 - Windows 10/11（使用 exe 无需安装 Python；源码运行需要 Python 3.12 且 `python` 在 PATH 中）
-- 扫码窗口优先使用 **Windows 系统默认浏览器**（需 Edge/Chrome 等 Chromium 内核）；若默认浏览器不是 Chromium 内核，则自动回退到已安装的 Edge / Chrome，不需要额外安装浏览器
+- 扫码窗口优先使用 **exe 内置 Chromium**，无需目标电脑安装浏览器；只有内置内核不可用时才回退到系统默认浏览器 / Edge / Chrome
 - 首次运行会检查依赖；缺依赖时执行：
 
 ```bat
@@ -35,18 +35,20 @@ python -m pip install -r requirements.txt
 
 1. 首次运行会在 exe **同目录**自动创建 `.data` 文件夹（保存 Cookie、日志、导出的 ICS）；
 2. 浏览器自动打开 <http://127.0.0.1:8765>，之后按下面第 3 步获取 Cookie 即可；
-3. Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可（本工具未做代码签名）。
+3. Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可（本工具未做代码签名）；
+4. 需要退出时点网页底部「关闭程序」按钮。
 
-> 单文件 exe 首次启动会先解压自身，需要几秒钟；`.data` 跟随 exe 所在目录，换电脑时把 exe 和
+> 单文件 exe 内置 Chromium，体积约 196 MB；首次启动会解压到 `.data\pyi-runtime`，约 4–10 秒。
+> 双击运行**不会弹出黑色终端窗口**，只会打开浏览器页面；退出时点网页底部「关闭程序」。`.data` 跟随 exe 所在目录，换电脑时把 exe 和
 > `.data` 一起复制即可保留 Cookie。若 exe 所在目录不可写（如 Program Files），会自动改用
-> `%LOCALAPPDATA%\jwxt-ics\.data`。
+> `%LOCALAPPDATA%\syucu-ics\.data`。
 
 ### 方式二：Python 源码运行
 
 1. 双击 **`启动.bat`**（或在本目录执行 `python -m jwxt_ics`）。
 2. 浏览器自动打开 <http://127.0.0.1:8765>。
 3. 点 **「① 扫码登录」**：
-   - 工具会打开一个受控的系统默认浏览器窗口，显示 VPN 登录页；
+   - 工具会打开一个受控的内置 Chromium 窗口，显示 VPN 登录页；
    - 先进入今日校园用手机扫码，再进入【教务系统】输入学号/账号和密码登录；
    - **进入教务系统主页后回到本页，点「获取 Cookie（进入教务系统主页后点击）」按钮**，工具才会读取并保存 Cookie
      （不会自动获取，避免抓到登录过程中的临时 Cookie）。
@@ -70,7 +72,7 @@ python -m pip install -r requirements.txt
 具体流程：
 1. 网页上点 **「① 扫码登录」**，手机准备好 **今日校园** App；在窗口中先进入今日校园扫码，
    再进入【教务系统】用学号/账号密码登录；
-2. 工具会自动打开系统默认浏览器（非 Chromium 内核时回退到 Edge/Chrome）窗口，定位到 VPN 登录页；网页上同时显示该窗口的
+2. 工具会自动打开内置 Chromium 窗口，定位到 VPN 登录页；网页上同时显示该窗口的
    **实时截图** 和状态（`正在启动` → `等待登录`）；
 3. 用手机今日校园 App 扫码登录，再在今日校园中进入【教务系统】，用学号/账号密码登录，直到浏览器窗口进入教务系统主页；
 4. 进入教务系统主页后，回到工具网页，点 **「获取 Cookie（进入教务系统主页后点击）」**：
@@ -79,7 +81,7 @@ python -m pip install -r requirements.txt
      完成登录后再点一次即可；
 5. 获取成功后登录窗口会自动关闭，也可以手动关掉。整个流程建议只开一个扫码会话。
 
-- 浏览器查找顺序：环境变量 `JWXT_BROWSER` → 系统默认浏览器 → Edge（含 EdgeCore 版本目录）→ Chrome → PATH。可先自测：
+- 浏览器查找顺序：环境变量 `JWXT_BROWSER` → exe 内置 Chromium → 系统默认浏览器 → Edge（含 EdgeCore 版本目录）→ Chrome → PATH。可先自测：
   `python -c "from jwxt_ics.cdp import find_browser; print(find_browser())"`
 - 若学校/公司组策略或安全软件禁止浏览器远程调试（如 Chromium 浏览器的 `RemoteDebuggingAllowed=false`），
   扫码方式不可用——请改用手动粘贴；详细排查见「常见问题」。
@@ -154,7 +156,7 @@ syucu-ics.exe export --future 3 --out 课表.ics
 ## 8. 目录结构
 
 ```
-jwxt-ics/
+syucu-ics/
 ├─ syucu-ics.exe         # 打包好的单文件 exe（双击运行）
 ├─ 启动.bat                  # 源码方式双击启动
 ├─ build_exe.bat             # 重新打包 exe
@@ -180,22 +182,27 @@ jwxt-ics/
 ## 9. 打包成单文件 exe
 
 已提供打包好的 **`syucu-ics.exe`**（单个文件，无需安装 Python，可复制到任意文件夹运行）。
-重新打包只需双击 **`build_exe.bat`**（需要本机有 Python 3.12 + 网络安装 PyInstaller），等价命令：
+重新打包前先准备内置 Chromium（仅开发机需要）：
+
+```bat
+python tools\prepare_chromium.py
+```
+
+然后双击 **`build_exe.bat`**（需要本机有 Python 3.12 + PyInstaller）。
 
 ```bat
 python -m pip install pyinstaller
-python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
-    --add-data "jwxt_ics/static;jwxt_ics/static" ^
-    --hidden-import websockets.sync.client --hidden-import websockets.sync.server ^
-    exe_entry.py
+python -m PyInstaller --noconfirm --clean syucu-ics.spec
 ```
+
+`build_exe.bat` 使用 `syucu-ics.spec`，产物为 `dist\syucu-ics.exe`，采用窗口模式（`console=False`），双击不显示终端。
 
 打包说明：
 
-- 产物：`syucu-ics.exe`；运行时 `.data` 数据目录在 **exe 同目录**（不可写时回退 `%LOCALAPPDATA%\jwxt-ics\.data`）。
-- 单文件模式首次启动会解压自身到临时目录，约 1–3 秒；杀毒软件偶尔会对 PyInstaller 打包的程序误报，
+- 产物：`syucu-ics.exe`；运行时 `.data` 数据目录在 **exe 同目录**（不可写时回退 `%LOCALAPPDATA%\syucu-ics\.data`）。
+- 单文件模式首次启动会解压自身（含 Chromium）到 `.data\pyi-runtime`，约 4–10 秒；杀毒软件偶尔会对 PyInstaller 打包的程序误报，
   如被拦截请添加信任/白名单。
-- 网页前端已嵌入 exe（`--add-data`），不需要额外文件；扫码窗口使用系统默认浏览器（需 Edge/Chrome 等 Chromium 内核）或已安装的 Edge/Chrome。
+- 网页前端与 Chromium 内核都已嵌入 exe，不需要额外文件，也不需要目标电脑安装浏览器。
 
 ## 10. 隐私与安全
 
@@ -208,7 +215,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
 ## 11. 常见问题
 
 1. **提示「Cookie 无效或已过期」**：重新扫码登录或重新粘贴 Cookie。
-2. **扫码时没有弹出浏览器**：确认系统默认浏览器是 Edge/Chrome 等 Chromium 内核，或已安装 Edge/Chrome；用上面的一行命令确认 `find_browser()` 有输出，
+2. **扫码时没有弹出浏览器**：exe 内置 Chromium 会优先启动；若被安全软件拦截，可将 exe 加入信任，或设置 `JWXT_BROWSER` 指向本机 Edge/Chrome。用上面的一行命令确认 `find_browser()` 有输出，
    为空则设置 `set JWXT_BROWSER=C:\Program Files\Google\Chrome\Application\chrome.exe` 后重试；
    公司/学校的组策略可能禁止浏览器远程调试，此时请用手动方式。浏览器启动失败的原始输出会记录在
    `.data/chrome-launch.log`（正常登录成功后不会再需要这个文件）。
@@ -225,7 +232,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
 9. **ICS 导入后没有提醒**：本工具默认不加 VALARM 提醒，可在日历 App 里统一设置。
 10. **双击 exe 提示「Windows 已保护你的电脑」**：点「更多信息 → 仍要运行」；这是未签名程序的常规提示。
 11. **exe 找不到 `.data`/Cookie 丢了**：`.data` 在 exe 同目录；若 exe 放在 Program Files 等不可写目录，
-    数据会存到 `%LOCALAPPDATA%\jwxt-ics\.data`。复制 exe 时把 `.data` 一起复制即可保留 Cookie。
+    数据会存到 `%LOCALAPPDATA%\syucu-ics\.data`。复制 exe 时把 `.data` 一起复制即可保留 Cookie。
 
 ## 12. 测试
 
