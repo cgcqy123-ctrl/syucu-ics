@@ -11,4 +11,3 @@ build/
 __pycache__/
 *.pyc
 
-version_info.txt

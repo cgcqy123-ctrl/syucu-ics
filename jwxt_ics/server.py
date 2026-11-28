@@ -755,6 +755,9 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/update":
             self._api_update()
             return
+        if path == "/api/update/release":
+            self._redirect_release()
+            return
         if path == "/api/qr/status":
             self._api_qr_status()
             return
@@ -913,6 +916,10 @@ class AppHandler(BaseHTTPRequestHandler):
         self._send_json(200, payload)
 
     # -- 自动更新 ---------------------------------------------------------
+    def _redirect_release(self) -> None:
+        """跳转到 GitHub Release（目标地址由服务端提供）。"""
+        self._send_empty(302, [("Location", "https://github.com/cgcqy123-ctrl/syucu-ics/releases/latest")])
+
     def _api_update(self) -> None:
         """返回 GitHub Release 更新状态。"""
         self._send_json(200, {"ok": True, **UPDATE_MANAGER.snapshot()})

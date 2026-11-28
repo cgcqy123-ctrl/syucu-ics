@@ -1,7 +1,7 @@
 """GitHub Release 自动更新（仅打包 exe 模式）。
 
 功能：
-* 查询 ``syucu-ics/syucu-ics`` 的最新 Release，比较语义化版本号；
+* 查询 ``cgcqy123-ctrl/syucu-ics`` 的最新 Release，比较语义化版本号；
 * 下载 release 中的 ``.exe`` 与同名 ``.sha256``，校验 SHA-256 后写入 ``<exe>.new``；
 * 生成一个临时 PowerShell 脚本，在工具退出后替换旧 exe；下次启动自动生效。
 
@@ -38,7 +38,7 @@ __all__ = [
     "UpdateManager",
 ]
 
-UPDATE_REPO: str = "syucu-ics/syucu-ics"
+UPDATE_REPO: str = "cgcqy123-ctrl/syucu-ics"
 RELEASES_API: str = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
 HTTP_TIMEOUT: float = 12.0
 DOWNLOAD_TIMEOUT: float = 180.0

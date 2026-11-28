@@ -13,7 +13,7 @@
 
 ## GitHub Release 自动更新
 
-exe 启动后会后台检查 `syucu-ics/syucu-ics` 的最新 Release，网页底部显示当前版本/最新版本；点击「下载并安装」会下载并校验 SHA-256，退出程序后自动替换 exe，下次启动生效。命令行也可执行 `syucu-ics.exe update --download`。
+exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网页底部显示当前版本/最新版本；点击「下载并安装」会下载并校验 SHA-256，退出程序后自动替换 exe，下次启动生效。命令行也可执行 `syucu-ics.exe update --download`。
 
 ## 1. 环境要求
 
