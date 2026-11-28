@@ -5,7 +5,7 @@
 
 - ✅ 本周实际课表（不是学期模板）：日期、节次起止时间、上课地点全部来自教务系统当周数据
 - ✅ 本地网页界面（默认 <http://127.0.0.1:8765>），无需联网账号，Cookie 只存本机
-- ✅ **扫码获取 Cookie**：自动打开 Chrome/Edge 登录 VPN，手机扫码（今日校园 / 企业微信）或账号密码登录后，工具自动抓取 Cookie
+- ✅ **扫码获取 Cookie**：调用系统默认浏览器（Edge/Chrome 等 Chromium 内核），进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
 - ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
 - ✅ 纯 Python 标准库 + requests/lxml/websockets，无云端服务、无第三方日历库
 
@@ -18,6 +18,7 @@ exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网�
 ## 1. 环境要求
 
 - Windows 10/11（使用 exe 无需安装 Python；源码运行需要 Python 3.12 且 `python` 在 PATH 中）
+- 扫码窗口优先使用 **Windows 系统默认浏览器**（需 Edge/Chrome 等 Chromium 内核）；若默认浏览器不是 Chromium 内核，则自动回退到已安装的 Edge / Chrome，不需要额外安装浏览器
 - 首次运行会检查依赖；缺依赖时执行：
 
 ```bat
@@ -45,9 +46,9 @@ python -m pip install -r requirements.txt
 1. 双击 **`启动.bat`**（或在本目录执行 `python -m jwxt_ics`）。
 2. 浏览器自动打开 <http://127.0.0.1:8765>。
 3. 点 **「① 扫码登录」**：
-   - 工具会打开一个受控的 Chrome/Edge 窗口，显示 VPN 登录页；
-   - 用手机 **今日校园** 或 **企业微信** App 扫码（也可以在窗口里直接用账号密码登录）；
-   - **登录完成后回到本页，点「获取 Cookie（完成登录后点击）」按钮**，工具才会读取并保存 Cookie
+   - 工具会打开一个受控的系统默认浏览器窗口，显示 VPN 登录页；
+   - 先进入今日校园用手机扫码，再进入【教务系统】输入学号/账号和密码登录；
+   - **进入教务系统主页后回到本页，点「获取 Cookie（进入教务系统主页后点击）」按钮**，工具才会读取并保存 Cookie
      （不会自动获取，避免抓到登录过程中的临时 Cookie）。
 4. 页面显示「第 11 周（2026-11-02 ~ 2026-11-08）」的课表预览。
 5. 点 **「下载本周 ICS」**，把下载的 `.ics` 文件导入日历即可。
@@ -58,29 +59,29 @@ python -m pip install -r requirements.txt
 
 ### 方式一：扫码登录（手动点击获取 Cookie）
 
-原理：工具用 Chrome DevTools Protocol 启动一个**独立的浏览器配置目录**打开
+原理：工具用 Chromium DevTools Protocol 启动一个**独立的浏览器配置目录**打开
 `https://vpn.syucu.edu.cn/login`。你在该窗口里完成扫码（或账号密码）登录后，
 **回到工具页面点击「获取 Cookie」按钮**，工具才会读取浏览器的 Cookie
 （`wengine_vpn_ticketvpn_syucu_edu_cn` 等，HttpOnly 也能读取）并校验保存。
 
 > 故意不做「登录后自动获取」：扫码登录过程中浏览器会出现临时/未完成登录的 Cookie，
-> 自动抓取容易抓到无效 Cookie；手动点击可确保你已经在浏览器里看到 VPN 门户页面后再获取。
+> 自动抓取容易抓到无效 Cookie；手动点击可确保你已经在浏览器里看到教务系统主页后再获取。
 
 具体流程：
-1. 网页上点 **「① 扫码登录」**，手机准备好 **今日校园** 或 **企业微信** App（登录页提供哪个用哪个，
-   也可以直接在窗口里输入 VPN 账号密码）；
-2. 工具会自动弹出一个 Chrome（无 Chrome 则 Edge）窗口，定位到 VPN 登录页；网页上同时显示该窗口的
+1. 网页上点 **「① 扫码登录」**，手机准备好 **今日校园** App；在窗口中先进入今日校园扫码，
+   再进入【教务系统】用学号/账号密码登录；
+2. 工具会自动打开系统默认浏览器（非 Chromium 内核时回退到 Edge/Chrome）窗口，定位到 VPN 登录页；网页上同时显示该窗口的
    **实时截图** 和状态（`正在启动` → `等待登录`）；
-3. 用手机 App 扫描窗口里的二维码并在手机上确认登录，直到浏览器窗口里进入 VPN 门户/应用页面；
-4. 回到工具网页，点 **「获取 Cookie（完成登录后点击）」**：
+3. 用手机今日校园 App 扫码登录，再在今日校园中进入【教务系统】，用学号/账号密码登录，直到浏览器窗口进入教务系统主页；
+4. 进入教务系统主页后，回到工具网页，点 **「获取 Cookie（进入教务系统主页后点击）」**：
    - 成功：状态变为「登录成功，已获取 Cookie」，Cookie 状态卡与课表预览自动刷新；
    - 失败（例如还没登录完）：会提示「登录窗口仍停留在登录页」或「未检测到 VPN 登录 Cookie」，
      完成登录后再点一次即可；
 5. 获取成功后登录窗口会自动关闭，也可以手动关掉。整个流程建议只开一个扫码会话。
 
-- 浏览器查找顺序：环境变量 `JWXT_BROWSER` → Chrome → Edge → PATH。可先自测：
+- 浏览器查找顺序：环境变量 `JWXT_BROWSER` → 系统默认浏览器 → Edge（含 EdgeCore 版本目录）→ Chrome → PATH。可先自测：
   `python -c "from jwxt_ics.cdp import find_browser; print(find_browser())"`
-- 若学校/公司组策略或安全软件禁止浏览器远程调试（如 Chrome 的 `RemoteDebuggingAllowed=false`），
+- 若学校/公司组策略或安全软件禁止浏览器远程调试（如 Chromium 浏览器的 `RemoteDebuggingAllowed=false`），
   扫码方式不可用——请改用手动粘贴；详细排查见「常见问题」。
 - 浏览器使用独立 profile（`.data/chrome-profile`），不会动你日常浏览器的登录状态。
 
@@ -165,7 +166,7 @@ jwxt-ics/
 │  ├─ netclient.py           # 教务系统网络客户端
 │  ├─ timetable.py           # 课表 HTML 解析
 │  ├─ ics.py                 # ICS 生成
-│  ├─ cdp.py                 # Chrome DevTools Protocol 客户端
+│  ├─ cdp.py                 # Chromium DevTools Protocol 客户端
 │  ├─ qrlogin.py             # 扫码登录会话
 │  ├─ server.py              # 本地 HTTP 服务
 │  ├─ cli.py                 # 命令行入口
@@ -194,7 +195,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
 - 产物：`syucu-ics.exe`；运行时 `.data` 数据目录在 **exe 同目录**（不可写时回退 `%LOCALAPPDATA%\jwxt-ics\.data`）。
 - 单文件模式首次启动会解压自身到临时目录，约 1–3 秒；杀毒软件偶尔会对 PyInstaller 打包的程序误报，
   如被拦截请添加信任/白名单。
-- 网页前端已嵌入 exe（`--add-data`），不需要额外文件；扫描二维码/登录窗口仍需要系统装有 Chrome 或 Edge。
+- 网页前端已嵌入 exe（`--add-data`），不需要额外文件；扫码窗口使用系统默认浏览器（需 Edge/Chrome 等 Chromium 内核）或已安装的 Edge/Chrome。
 
 ## 10. 隐私与安全
 
@@ -207,7 +208,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
 ## 11. 常见问题
 
 1. **提示「Cookie 无效或已过期」**：重新扫码登录或重新粘贴 Cookie。
-2. **扫码时没有弹出浏览器**：确认已安装 Chrome 或 Edge；用上面的一行命令确认 `find_browser()` 有输出，
+2. **扫码时没有弹出浏览器**：确认系统默认浏览器是 Edge/Chrome 等 Chromium 内核，或已安装 Edge/Chrome；用上面的一行命令确认 `find_browser()` 有输出，
    为空则设置 `set JWXT_BROWSER=C:\Program Files\Google\Chrome\Application\chrome.exe` 后重试；
    公司/学校的组策略可能禁止浏览器远程调试，此时请用手动方式。浏览器启动失败的原始输出会记录在
    `.data/chrome-launch.log`（正常登录成功后不会再需要这个文件）。
@@ -216,8 +217,8 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
 4. **点「获取 Cookie」提示「登录窗口仍停留在登录页」或「未检测到 VPN 登录 Cookie」**：
    说明浏览器里还没完成登录（或需要二次验证）。请在登录窗口内完成登录后再次点击；
    若登录窗口已被关闭，重新点「扫码登录」即可。请勿在登录完成前点击获取。
-5. **扫码报浏览器启动失败/端口异常**：先关闭所有由工具启动的 Chrome 窗口，删除 `.data/chrome-profile*`
-   目录后重试；确认没有残留 Chrome 进程占用 profile（任务管理器结束 `chrome.exe` 亦可）。
+5. **扫码报浏览器启动失败/端口异常**：先关闭所有由工具启动的浏览器窗口，删除 `.data/chrome-profile*`
+   目录后重试；确认没有残留浏览器进程占用 profile（任务管理器结束对应进程亦可）。
 6. **「当前日期不在教学周历内」**：今天不是教学周（假期/开学前），页面可用日期选择器选一个教学周内日期试导出。
 7. **没有导出任何课程**：该周可能没有课（考试周/假期），或课表尚未发布。
 8. **端口被占用**：默认从 8765 起自动尝试后续端口，以启动日志打印的地址为准（同机可同时跑多个实例，端口自动 +1）。
@@ -239,7 +240,7 @@ python -m unittest discover -s tests -t . -v
 - 真实链路测试（需要有效 Cookie）：`set JWXT_LIVE=1 && python -m unittest tests.test_acceptance -v`
 - 已验证：全仓 **286 个用例通过**（3 个 live 用例默认跳过）；真实链路 check/export/服务端 E2E 通过；
   扫码登录 → **手动点击「获取 Cookie」** 的服务端全链路（mock CDP）通过。
-  真实 Chrome/Edge 扫码窗口需在你的桌面上实机验证一次（开发沙箱无法启动浏览器），步骤见 QA_REPORT.md §9。
+  真实默认浏览器/Edge/Chrome 扫码窗口需在你的桌面上实机验证一次（开发沙箱无法启动浏览器），步骤见 QA_REPORT.md §9。
 
 ## 13. 免责声明
 

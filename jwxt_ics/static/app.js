@@ -448,10 +448,10 @@
     const textMap = {
       idle: "未开始",
       starting: "正在启动登录窗口…",
-      waiting_scan: "等待登录：扫码或账号密码登录后，点击「获取 Cookie」",
+      waiting_scan: "等待登录：今日校园扫码 → 教务系统登录 → 进入主页后点击「获取 Cookie」",
       success: "登录成功，已获取 Cookie",
       error: "扫码登录失败",
-      cancelled: "已取消扫码登录"
+      cancelled: "已取消扫码登录（窗口最长保持 5 分钟）"
     };
     stateNode.textContent = textMap[state] || state || "未知状态";
     stateNode.className = "qr-state" + (state === "success" ? " success" : "") +

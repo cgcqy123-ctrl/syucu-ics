@@ -3,10 +3,10 @@
 ========================================
 
 【怎么用】
-1. 双击 jwxt-ics.exe，会自动打开浏览器 http://127.0.0.1:8765
-2. 点「扫码登录」→ 在弹出的 Chrome/Edge 窗口里用手机扫码（今日校园/企业微信）
-   或输入 VPN 账号密码完成登录
-3. 登录成功后回到网页，点「获取 Cookie（完成登录后点击）」
+1. 双击 syucu-ics.exe，会自动打开浏览器 http://127.0.0.1:8765
+2. 点「扫码登录」→ 在系统默认浏览器窗口中先进入今日校园用手机扫码，
+   再进入【教务系统】，输入学号/账号和密码登录（窗口最长保持 5 分钟）
+3. 进入教务系统主页后回到网页，点「获取 Cookie（进入教务系统主页后点击）」
 4. 课表出现后点「下载本周 ICS」/「下载未来 N 周」，把 .ics 导入日历即可
    （也可以直接粘贴 Cookie，见网页「手动粘贴」）
 
@@ -16,22 +16,21 @@ exe 同目录会自动创建 .data 文件夹，里面有：
   app.log       运行日志
   exports/      生成的 .ics 文件
 想保留登录状态换电脑时，把 exe 和 .data 一起复制即可。
-如果 exe 放在 Program Files 等不可写目录，数据会存到 %LOCALAPPDATA%\jwxt-ics\.data
+如果 exe 放在 Program Files 等不可写目录，数据会存到 %LOCALAPPDATA%\syucu-ics\.data
 
 【注意】
 - 首次运行 Windows 可能提示「未知发布者」：点「更多信息 → 仍要运行」
-- 扫码登录需要电脑装有 Chrome 或 Edge
+- 扫码窗口使用系统默认浏览器（需 Edge/Chrome 等 Chromium 内核），不要求额外安装浏览器
+- 若默认浏览器是 Firefox 等非 Chromium 内核，会自动改用已安装的 Edge/Chrome
 - 关闭黑色命令行窗口即停止工具
 - 如杀毒软件误报（PyInstaller 打包程序常见），请添加信任
 
-【命令行（可选）】
-  jwxt-ics.exe check                    检查 Cookie 与本周课表
-  jwxt-ics.exe export --future 3        导出本周+未来3周 ICS
-  jwxt-ics.exe login                    打开登录窗口，登录后按回车获取 Cookie
-
 【自动更新】
-程序启动时会自动检查 GitHub Release 更新；网页底部点「下载并安装」，退出程序后自动替换，下次启动生效。
+程序启动时会自动检查 GitHub Release 更新；网页底部点「下载并安装」，
+退出程序后自动替换，下次启动生效。
 命令行也可执行：syucu-ics.exe update --download
 
-【无需安装依赖】
-单文件 exe 已内置 Python 和全部依赖；它会在同目录 .data\pyi-runtime 临时目录解压运行，请确保 exe 所在目录可写。
+【命令行（可选）】
+  syucu-ics.exe check                    检查 Cookie 与本周课表
+  syucu-ics.exe export --future 3        导出本周+未来3周 ICS
+  syucu-ics.exe login                    打开登录窗口，登录后按回车获取 Cookie

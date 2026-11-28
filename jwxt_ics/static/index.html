@@ -35,28 +35,30 @@
 
       <h3>① 扫码登录（打开登录窗口）</h3>
       <p class="hint">
-        点「扫码登录」后会打开 VPN 登录窗口；请用手机扫码或账号密码完成登录。
-        登录完成后，<strong>回到本页点击「获取 Cookie」按钮</strong>才会读取并保存 Cookie
-        （工具不会自动获取）。
+        点「扫码登录」后会打开<strong>系统默认浏览器</strong>窗口：<strong>先进入今日校园完成扫码</strong>，
+        再在窗口中进入<strong>【教务系统】</strong>，使用<strong>学号/账号和密码</strong>登录，
+        进入教务系统主页后，<strong>回到本页点击「获取 Cookie」按钮</strong>。
+        工具不会自动获取，窗口最长保持 5 分钟。
       </p>
       <div class="row">
         <button id="btn-qr-start" class="btn btn-primary" type="button">扫码登录</button>
-        <button id="btn-qr-capture" class="btn btn-success" type="button" hidden>获取 Cookie（完成登录后点击）</button>
+        <button id="btn-qr-capture" class="btn btn-success" type="button" hidden>获取 Cookie（进入教务系统主页后点击）</button>
         <button id="btn-qr-cancel" class="btn btn-ghost" type="button" hidden>取消扫码</button>
       </div>
 
       <div id="qr-panel" class="qr-panel" hidden>
         <div class="qr-screen-wrap">
-          <img id="qr-screen" alt="登录窗口实时截图" hidden>
+          <img id="qr-screen" alt="默认浏览器登录窗口实时截图" hidden>
           <div id="qr-placeholder" class="qr-placeholder">正在启动登录窗口…</div>
         </div>
         <div class="qr-info">
           <p id="qr-state" class="qr-state">准备中…</p>
           <p id="qr-message" class="qr-message hint"></p>
           <p class="hint">
-            1. 在打开的窗口里用手机扫码（今日校园 / 企业微信）或输入账号密码登录；<br>
-            2. 登录成功后回到本页，点上方「获取 Cookie」按钮；<br>
-            3. 获取成功会自动校验并保存，随后可预览/下载课表。
+            1. 在打开的窗口里进入今日校园，用手机扫码登录；<br>
+            2. 在今日校园中进入【教务系统】，输入学号/账号和密码登录；<br>
+            3. 进入教务系统主页后，回到本页点上方「获取 Cookie」按钮；<br>
+            4. 获取成功会自动校验并保存，随后可预览/下载课表。
           </p>
         </div>
       </div>

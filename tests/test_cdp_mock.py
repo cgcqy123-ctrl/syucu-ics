@@ -105,6 +105,25 @@ class EnvIsolationTest(unittest.TestCase):
             found = find_browser()
         self.assertTrue(found is None or isinstance(found, str))
 
+    def test_versioned_browser_candidates_newest_first(self) -> None:
+        root = config.data_dir() / "test-tmp" / f"edgecore-{time.time_ns()}"
+        try:
+            for version in ("158.0.1.0", "159.0.2.0"):
+                folder = root / version
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "msedge.exe").write_text("", encoding="utf-8")
+            found = cdp_module._versioned_browser_candidates(str(root), "msedge.exe")
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        self.assertEqual(len(found), 2)
+        self.assertTrue(found[0].endswith(r"159.0.2.0\msedge.exe"))
+        self.assertTrue(found[1].endswith(r"158.0.1.0\msedge.exe"))
+
+    def test_chromium_browser_detection(self) -> None:
+        self.assertTrue(cdp_module._is_chromium_browser(r"C:\Program Files (x86)\Microsoft\EdgeCore\158.0\msedge.exe"))
+        self.assertTrue(cdp_module._is_chromium_browser(r"C:\Program Files\Google\Chrome\Application\chrome.exe"))
+        self.assertFalse(cdp_module._is_chromium_browser(r"C:\Program Files\Mozilla Firefox\firefox.exe"))
+
     def test_missing_browser_raises_cdp_error(self) -> None:
         browser = CdpBrowser()
         self.addCleanup(browser.stop)

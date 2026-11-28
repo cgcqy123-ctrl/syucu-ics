@@ -60,7 +60,7 @@ class QrLoginSession:
         browser: CdpBrowser | None = None,
         cdp_port: int | None = None,
         profile_dir: Path | None = None,
-        timeout: float = 300.0,
+        timeout: float = config.DEFAULT_QR_TIMEOUT,
         poll_interval: float = 1.0,
         screenshot_interval: float = 1.5,
         auto_capture: bool = True,
@@ -137,7 +137,7 @@ class QrLoginSession:
         with self._lock:
             return self._screenshot
 
-    def capture_cookie(self, timeout: float = 8.0) -> str:
+    def capture_cookie(self, timeout: float = config.DEFAULT_QR_CAPTURE_TIMEOUT) -> str:
         """手动获取：读取当前浏览器 Cookie 并返回 Cookie 头。
 
         仅在 ``auto_capture=False`` 模式下由网页的「获取 Cookie」按钮触发。
@@ -163,7 +163,7 @@ class QrLoginSession:
         if not result:
             raise QrLoginError(
                 "未检测到 VPN 登录 Cookie：请先在浏览器窗口中完成扫码/账号登录，"
-                "看到 VPN 页面后再点击「获取 Cookie」"
+                "进入教务系统主页后再点击「获取 Cookie」"
             )
         return result
 
@@ -248,12 +248,12 @@ class QrLoginSession:
             if self._auto_capture:
                 self._set_state(
                     "waiting_scan",
-                    "已打开登录窗口，请用手机扫码或账号密码登录。登录成功后会自动获取 Cookie。",
+                    "已打开系统默认浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。登录成功后会自动获取 Cookie。",
                 )
             else:
                 self._set_state(
                     "waiting_scan",
-                    "已打开登录窗口，请用手机扫码或账号密码登录。完成登录后，"
+                    "已打开系统默认浏览器窗口，请用今日校园扫码，进入【教务系统】并登录。进入教务系统主页后，"
                     "请回到本页点击「获取 Cookie」按钮。",
                 )
             self._poll_loop(browser)
@@ -367,8 +367,8 @@ class QrLoginSession:
                 with self._lock:
                     self._capture_result = None
                     self._capture_error = (
-                        "登录窗口仍停留在登录页：请先完成扫码/账号登录（看到 VPN 门户页面）后，"
-                        "再点击「获取 Cookie」"
+                        "登录窗口仍停留在登录页：请先进入今日校园扫码，再进入【教务系统】用账号密码登录，"
+                        "进入教务系统主页后再点击「获取 Cookie」"
                     )
                 self._capture_done.set()
                 return

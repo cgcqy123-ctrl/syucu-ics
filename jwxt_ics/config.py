@@ -28,6 +28,10 @@ DEFAULT_SJMS_VALUE: str = "ADD87381B10E4DCF998AF5598C5BFA08"
 DEFAULT_LOGIN_URL: str = "https://vpn.syucu.edu.cn/login"
 DEFAULT_TIMEZONE: str = "Asia/Shanghai"
 DEFAULT_TARGET_COOKIE: str = "wengine_vpn_ticketvpn_syucu_edu_cn"
+#: 扫码登录窗口最长保持时间（秒）：今日校园扫码 + 教务系统账号登录需要更长时间。
+DEFAULT_QR_TIMEOUT: float = 300.0
+#: 点击「获取 Cookie」后等待浏览器读取结果的最长时间（秒）。
+DEFAULT_QR_CAPTURE_TIMEOUT: float = 300.0
 
 CST = timezone(timedelta(hours=8))
 

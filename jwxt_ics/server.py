@@ -1016,7 +1016,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 raise ApiError(
                     500,
                     "QR_START_FAILED",
-                    "无法启动扫码登录，请确认已安装 Chrome/Edge 浏览器",
+                    "无法启动扫码登录，请确认系统默认浏览器或 Edge / Chrome 可正常启动",
                 ) from None
             STATE.qr_session = session
             STATE.qr_started_at = time.time()

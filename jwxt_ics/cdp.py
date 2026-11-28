@@ -1,6 +1,6 @@
 """极简 Chrome DevTools Protocol（CDP）客户端。
 
-实现方式：用 ``subprocess`` 启动用户本机的 Chrome/Edge（受控窗口 + 独立
+实现方式：用 ``subprocess`` 启动用户本机默认浏览器或已安装的 Edge / Chrome（受控窗口 + 独立
 ``--user-data-dir``），轮询 ``http://127.0.0.1:<port>/json/version`` 直到调试端口
 就绪，再从 ``/json/list`` 取页级 ``webSocketDebuggerUrl``，用
 ``websockets.sync.client`` 建立同步 WebSocket，调用 ``Network.getAllCookies``
@@ -15,6 +15,7 @@ import base64
 import contextlib
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -23,6 +24,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+try:  # Windows 注册表（读取系统默认浏览器）
+    import winreg
+except ImportError:  # pragma: no cover - 非 Windows 平台
+    winreg = None  # type: ignore[assignment]
 from pathlib import Path
 from typing import Any
 
@@ -62,40 +68,103 @@ def _existing_file(path: str | None) -> str | None:
     return None
 
 
-def find_browser() -> str | None:
-    """按优先级查找浏览器可执行文件。
+def _default_browser_path() -> str | None:
+    """读取 Windows 当前默认浏览器的可执行文件路径（非 Windows 返回 None）。"""
+    if os.name != "nt" or winreg is None:
+        return None
+    try:
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\http\UserChoice",
+        ) as key:
+            prog_id, _ = winreg.QueryValueEx(key, "ProgId")
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, rf"{prog_id}\shell\open\command") as key:
+            command, _ = winreg.QueryValueEx(key, "")
+    except OSError:
+        return None
+    text = str(command or "").strip()
+    match = re.match(r'^"([^"]+)"|^(\S+)', text)
+    if not match:
+        return None
+    return _existing_file(match.group(1) or match.group(2))
 
-    顺序：环境变量 ``JWXT_BROWSER`` → Chrome 默认安装路径 → Edge 默认安装路径
-    → ``PATH`` 中的 ``chrome`` / ``msedge``。找不到返回 ``None``。
+
+def _is_chromium_browser(browser: str) -> bool:
+    """判断浏览器是否 Chromium 内核（只有这类浏览器支持 CDP 受控窗口）。"""
+    name = Path(str(browser)).name.lower()
+    return any(marker in name for marker in ("msedge", "chrome", "chromium", "brave", "vivaldi", "opera"))
+
+
+def _versioned_browser_candidates(root: str, exe_name: str) -> list[str]:
+    """在 root/<版本号>/<exe> 安装结构中按版本从新到旧列出可执行文件。"""
+    if not root or not os.path.isdir(root):
+        return []
+    found: list[tuple[tuple[int, ...], str]] = []
+    try:
+        entries = os.listdir(root)
+    except OSError:
+        return []
+    for name in entries:
+        if not re.fullmatch(r"\d+(?:\.\d+)+", name):
+            continue
+        candidate = os.path.join(root, name, exe_name)
+        if os.path.isfile(candidate):
+            try:
+                version = tuple(int(part) for part in name.split("."))
+            except ValueError:
+                continue
+            found.append((version, candidate))
+    return [candidate for _version, candidate in sorted(found, reverse=True)]
+
+
+def find_browser() -> str | None:
+    """按优先级查找可用于扫码登录的浏览器可执行文件。
+
+    顺序：
+    1. 环境变量 JWXT_BROWSER（手动指定优先）；
+    2. Windows 系统默认浏览器（仅当它是 Edge / Chrome / Chromium 等 Chromium 内核）；
+    3. 系统已安装的 Edge（含 EdgeCore/<版本>/msedge.exe 安装方式）；
+    4. 系统已安装的 Chrome；
+    5. PATH 中的 msedge / chrome / chromium。
+
+    不直接调用 WebView2 Runtime：msedgewebview2.exe 必须由宿主程序创建
+    WebView2 控件才能工作，不能作为独立浏览器启动。
     """
     env_path = _existing_file(os.environ.get("JWXT_BROWSER", "").strip())
     if env_path:
         return env_path
 
+    default_browser = _default_browser_path()
+    if default_browser and _is_chromium_browser(default_browser):
+        return default_browser
+
+    program_files_x86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    program_files = os.environ.get("ProgramFiles", r"C:\Program Files")
     local_appdata = os.environ.get("LOCALAPPDATA", "")
-    candidates = [
-        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
-        os.path.join(local_appdata, "Google", "Chrome", "Application", "chrome.exe")
-        if local_appdata
-        else "",
-        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
-        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
-        os.path.join(local_appdata, "Microsoft", "Edge", "Application", "msedge.exe")
-        if local_appdata
-        else "",
-    ]
+
+    candidates: list[str] = []
+    candidates.extend(_versioned_browser_candidates(
+        os.path.join(program_files_x86, "Microsoft", "EdgeCore"), "msedge.exe"))
+    candidates.extend(_versioned_browser_candidates(
+        os.path.join(program_files, "Microsoft", "EdgeCore"), "msedge.exe"))
+    candidates.extend([
+        os.path.join(program_files_x86, "Microsoft", "Edge", "Application", "msedge.exe"),
+        os.path.join(program_files, "Microsoft", "Edge", "Application", "msedge.exe"),
+        os.path.join(local_appdata, "Microsoft", "Edge", "Application", "msedge.exe") if local_appdata else "",
+        os.path.join(program_files, "Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join(program_files_x86, "Google", "Chrome", "Application", "chrome.exe"),
+        os.path.join(local_appdata, "Google", "Chrome", "Application", "chrome.exe") if local_appdata else "",
+    ])
     for candidate in candidates:
         found = _existing_file(candidate)
         if found:
             return found
 
-    for name in ("chrome", "chrome.exe", "msedge", "msedge.exe", "chromium", "chromium.exe"):
+    for name in ("msedge", "msedge.exe", "chrome", "chrome.exe", "chromium", "chromium.exe"):
         found = shutil.which(name)
         if found:
             return found
     return None
-
 
 class CdpBrowser:
     """一个受控浏览器窗口 + 页级 CDP 连接。
@@ -389,8 +458,8 @@ class CdpBrowser:
             env_hint = os.environ.get("JWXT_BROWSER", "").strip()
             extra = f"（环境变量 JWXT_BROWSER={env_hint!r} 指向的文件不存在）" if env_hint else ""
             raise CdpError(
-                "未找到 Chrome 或 Edge 浏览器，请安装 Chrome/Edge，"
-                f"或设置环境变量 JWXT_BROWSER 指向 chrome.exe/msedge.exe 的完整路径{extra}"
+                "未找到可用的 Chromium 内核浏览器（系统默认浏览器、Edge 或 Chrome），"
+                f"或设置环境变量 JWXT_BROWSER 指向 msedge.exe / chrome.exe 的完整路径{extra}"
             )
         if not Path(browser).is_file():
             raise CdpError(f"浏览器路径不存在：{browser}，请检查环境变量 JWXT_BROWSER")
@@ -411,7 +480,7 @@ class CdpBrowser:
         raise CdpError(
             second_hint
             + "。请确认浏览器未被安全软件/企业策略禁止远程调试，"
-            "或手动关闭残留的 Chrome 进程后重试"
+            "或手动关闭残留的浏览器进程后重试"
         )
 
     def _attempt_launch(self, browser: str, profile: Path, url: str) -> str | None:
