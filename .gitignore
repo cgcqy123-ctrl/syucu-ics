@@ -7,6 +7,7 @@ fixtures/
 # 构建产物（exe 如需分发可单独复制）
 build/
 *.spec
+!syucu-ics.spec
 
 __pycache__/
 *.pyc
