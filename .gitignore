@@ -1,0 +1,14 @@
+# 本地数据（含 cookie 明文）绝不提交
+.data/
+
+# 真实响应样本含个人课表，不提交
+fixtures/
+
+# 构建产物（exe 如需分发可单独复制）
+build/
+*.spec
+
+__pycache__/
+*.pyc
+
+version_info.txt

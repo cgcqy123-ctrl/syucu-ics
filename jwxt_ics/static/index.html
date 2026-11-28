@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>教务课表 → 日历 ICS</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <div id="alert" class="alert" hidden role="alert"></div>
+
+  <header class="hero">
+    <div class="hero-title">
+      <h1>教务课表 → 日历</h1>
+      <p class="sub">沈阳城市建设学院 · 本周课表导出 ICS · 全程本地运行</p>
+    </div>
+
+    <section class="status-card" id="status-card" aria-live="polite">
+      <div class="status-head">
+        <span id="status-dot" class="dot"></span>
+        <strong id="status-title">Cookie 未配置</strong>
+        <button id="btn-reopen-cookie" class="btn btn-ghost btn-xs" type="button">重新获取 Cookie</button>
+      </div>
+      <p class="status-row" id="status-cookie">脱敏 Cookie：—</p>
+      <p class="status-row" id="status-student"></p>
+      <p class="status-row" id="status-week"></p>
+      <p class="status-row dim" id="status-meta">更新时间：—</p>
+      <button id="btn-refresh-status" class="btn btn-ghost btn-xs" type="button">刷新状态</button>
+    </section>
+  </header>
+
+  <main>
+    <section class="card" id="cookie-section">
+      <h2><span class="step">1</span>获取 Cookie</h2>
+
+      <h3>① 扫码登录（打开登录窗口）</h3>
+      <p class="hint">
+        点「扫码登录」后会打开 VPN 登录窗口；请用手机扫码或账号密码完成登录。
+        登录完成后，<strong>回到本页点击「获取 Cookie」按钮</strong>才会读取并保存 Cookie
+        （工具不会自动获取）。
+      </p>
+      <div class="row">
+        <button id="btn-qr-start" class="btn btn-primary" type="button">扫码登录</button>
+        <button id="btn-qr-capture" class="btn btn-success" type="button" hidden>获取 Cookie（完成登录后点击）</button>
+        <button id="btn-qr-cancel" class="btn btn-ghost" type="button" hidden>取消扫码</button>
+      </div>
+
+      <div id="qr-panel" class="qr-panel" hidden>
+        <div class="qr-screen-wrap">
+          <img id="qr-screen" alt="登录窗口实时截图" hidden>
+          <div id="qr-placeholder" class="qr-placeholder">正在启动登录窗口…</div>
+        </div>
+        <div class="qr-info">
+          <p id="qr-state" class="qr-state">准备中…</p>
+          <p id="qr-message" class="qr-message hint"></p>
+          <p class="hint">
+            1. 在打开的窗口里用手机扫码（今日校园 / 企业微信）或输入账号密码登录；<br>
+            2. 登录成功后回到本页，点上方「获取 Cookie」按钮；<br>
+            3. 获取成功会自动校验并保存，随后可预览/下载课表。
+          </p>
+        </div>
+      </div>
+
+      <hr>
+
+      <h3>② 手动粘贴 Cookie</h3>
+      <p class="hint">
+        从浏览器 DevTools → Network → 任意请求 → Request Headers 中复制 <code>Cookie</code>
+        整行粘贴，形如：<code>wengine_vpn_ticketvpn_syucu_edu_cn=...; show_vpn=0</code>
+      </p>
+      <textarea id="cookie-input" rows="4" spellcheck="false"
+        placeholder="Cookie: wengine_vpn_ticketvpn_syucu_edu_cn=0b47...; show_vpn=0; ..."></textarea>
+      <div class="row">
+        <button id="btn-save-cookie" class="btn btn-primary" type="button">保存并验证 Cookie</button>
+      </div>
+    </section>
+
+    <section class="card" id="timetable-section">
+      <h2><span class="step">2</span>课表预览</h2>
+      <div class="toolbar">
+        <input type="date" id="date-input" aria-label="选择日期">
+        <button id="btn-this-week" class="btn btn-ghost btn-sm" type="button">本周</button>
+        <button id="btn-prev-week" class="btn btn-ghost btn-sm" type="button">上一周</button>
+        <button id="btn-next-week" class="btn btn-ghost btn-sm" type="button">下一周</button>
+        <span id="tt-summary" class="tt-summary"></span>
+      </div>
+
+      <div class="table-wrap" id="table-wrap">
+        <table id="tt-table">
+          <thead><tr id="tt-head-row"></tr></thead>
+          <tbody id="tt-body"></tbody>
+        </table>
+      </div>
+      <p id="tt-empty" class="empty" hidden>暂无课表数据：请先配置 Cookie，再选择教学周内的日期。</p>
+      <ul id="tt-notes" class="notes"></ul>
+    </section>
+
+    <section class="card" id="export-section">
+      <h2><span class="step">3</span>导出日历</h2>
+      <p class="hint">导出的 <code>.ics</code> 文件可直接导入手机 / 电脑日历（支持 Google 日历、Outlook、Apple 日历等）。</p>
+      <div class="row export-row">
+        <button id="btn-export-week" class="btn btn-primary" type="button">下载本周 ICS</button>
+      </div>
+      <div class="row export-row">
+        <label class="future-label" for="future-weeks">
+          从当前所选周开始，再导出未来
+          <input type="number" id="future-weeks" min="0" max="20" step="1" value="3"> 周
+        </label>
+        <button id="btn-export-future" class="btn btn-primary" type="button">下载未来 N 周</button>
+      </div>
+      <p class="hint">默认 3 周，即「本周 + 未来 3 周」共最多 4 周；教学周结束后会自动停止。</p>
+    </section>
+  </main>
+
+  <section class="card update-card" id="update-section">
+    <div class="update-head">
+      <h2><span class="step">↻</span>检查更新</h2>
+      <span class="update-version" id="update-version">当前版本：—</span>
+    </div>
+    <p class="update-message" id="update-message">正在检查 GitHub 最新版本…</p>
+    <div class="progress" id="update-progress" hidden><span id="update-progress-bar"></span></div>
+    <p class="update-detail" id="update-detail"></p>
+    <div class="actions">
+      <button id="btn-update-check" class="btn btn-ghost btn-sm" type="button">重新检查</button>
+      <button id="btn-update-download" class="btn btn-primary btn-sm" type="button" hidden>下载并安装</button>
+      <button id="btn-update-install" class="btn btn-success btn-sm" type="button" hidden>立即安排安装</button>
+      <a id="link-update-release" class="btn btn-ghost btn-sm" href="#" target="_blank" rel="noopener">查看 Release</a>
+    </div>
+  </section>
+
+  <footer class="foot">本地运行 · 127.0.0.1 · 不经过任何第三方服务器</footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,258 @@
+# jwxt-ics：教务课表 → ICS 日历工具
+
+把**沈阳城市建设学院教务系统**（WebVPN + 正方 jsxsd）首页的**本周课表**自动抓取并生成标准 `.ics` 日历文件，
+可导入手机 / 电脑日历（iPhone、安卓、Outlook、Windows 日历等）。
+
+- ✅ 本周实际课表（不是学期模板）：日期、节次起止时间、上课地点全部来自教务系统当周数据
+- ✅ 本地网页界面（默认 <http://127.0.0.1:8765>），无需联网账号，Cookie 只存本机
+- ✅ **扫码获取 Cookie**：自动打开 Chrome/Edge 登录 VPN，手机扫码（今日校园 / 企业微信）或账号密码登录后，工具自动抓取 Cookie
+- ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
+- ✅ 纯 Python 标准库 + requests/lxml/websockets，无云端服务、无第三方日历库
+
+---
+
+## GitHub Release 自动更新
+
+exe 启动后会后台检查 `syucu-ics/syucu-ics` 的最新 Release，网页底部显示当前版本/最新版本；点击「下载并安装」会下载并校验 SHA-256，退出程序后自动替换 exe，下次启动生效。命令行也可执行 `syucu-ics.exe update --download`。
+
+## 1. 环境要求
+
+- Windows 10/11（使用 exe 无需安装 Python；源码运行需要 Python 3.12 且 `python` 在 PATH 中）
+- 首次运行会检查依赖；缺依赖时执行：
+
+```bat
+python -m pip install -r requirements.txt
+```
+
+依赖仅三个：`requests`、`lxml`、`websockets`。
+
+## 2. 快速开始
+
+### 方式一：单文件 exe（推荐，无需安装 Python）
+
+双击 **`syucu-ics.exe`**（或把它复制到任意文件夹后双击）：
+
+1. 首次运行会在 exe **同目录**自动创建 `.data` 文件夹（保存 Cookie、日志、导出的 ICS）；
+2. 浏览器自动打开 <http://127.0.0.1:8765>，之后按下面第 3 步获取 Cookie 即可；
+3. Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可（本工具未做代码签名）。
+
+> 单文件 exe 首次启动会先解压自身，需要几秒钟；`.data` 跟随 exe 所在目录，换电脑时把 exe 和
+> `.data` 一起复制即可保留 Cookie。若 exe 所在目录不可写（如 Program Files），会自动改用
+> `%LOCALAPPDATA%\jwxt-ics\.data`。
+
+### 方式二：Python 源码运行
+
+1. 双击 **`启动.bat`**（或在本目录执行 `python -m jwxt_ics`）。
+2. 浏览器自动打开 <http://127.0.0.1:8765>。
+3. 点 **「① 扫码登录」**：
+   - 工具会打开一个受控的 Chrome/Edge 窗口，显示 VPN 登录页；
+   - 用手机 **今日校园** 或 **企业微信** App 扫码（也可以在窗口里直接用账号密码登录）；
+   - **登录完成后回到本页，点「获取 Cookie（完成登录后点击）」按钮**，工具才会读取并保存 Cookie
+     （不会自动获取，避免抓到登录过程中的临时 Cookie）。
+4. 页面显示「第 11 周（2026-11-02 ~ 2026-11-08）」的课表预览。
+5. 点 **「下载本周 ICS」**，把下载的 `.ics` 文件导入日历即可。
+
+> 扫码窗口只用于登录 VPN，获取 Cookie 后可以关闭。Cookie 保存在本机 `.data/config.json`，不会上传到任何服务器。
+
+## 3. 获取 Cookie 的两种方式
+
+### 方式一：扫码登录（手动点击获取 Cookie）
+
+原理：工具用 Chrome DevTools Protocol 启动一个**独立的浏览器配置目录**打开
+`https://vpn.syucu.edu.cn/login`。你在该窗口里完成扫码（或账号密码）登录后，
+**回到工具页面点击「获取 Cookie」按钮**，工具才会读取浏览器的 Cookie
+（`wengine_vpn_ticketvpn_syucu_edu_cn` 等，HttpOnly 也能读取）并校验保存。
+
+> 故意不做「登录后自动获取」：扫码登录过程中浏览器会出现临时/未完成登录的 Cookie，
+> 自动抓取容易抓到无效 Cookie；手动点击可确保你已经在浏览器里看到 VPN 门户页面后再获取。
+
+具体流程：
+1. 网页上点 **「① 扫码登录」**，手机准备好 **今日校园** 或 **企业微信** App（登录页提供哪个用哪个，
+   也可以直接在窗口里输入 VPN 账号密码）；
+2. 工具会自动弹出一个 Chrome（无 Chrome 则 Edge）窗口，定位到 VPN 登录页；网页上同时显示该窗口的
+   **实时截图** 和状态（`正在启动` → `等待登录`）；
+3. 用手机 App 扫描窗口里的二维码并在手机上确认登录，直到浏览器窗口里进入 VPN 门户/应用页面；
+4. 回到工具网页，点 **「获取 Cookie（完成登录后点击）」**：
+   - 成功：状态变为「登录成功，已获取 Cookie」，Cookie 状态卡与课表预览自动刷新；
+   - 失败（例如还没登录完）：会提示「登录窗口仍停留在登录页」或「未检测到 VPN 登录 Cookie」，
+     完成登录后再点一次即可；
+5. 获取成功后登录窗口会自动关闭，也可以手动关掉。整个流程建议只开一个扫码会话。
+
+- 浏览器查找顺序：环境变量 `JWXT_BROWSER` → Chrome → Edge → PATH。可先自测：
+  `python -c "from jwxt_ics.cdp import find_browser; print(find_browser())"`
+- 若学校/公司组策略或安全软件禁止浏览器远程调试（如 Chrome 的 `RemoteDebuggingAllowed=false`），
+  扫码方式不可用——请改用手动粘贴；详细排查见「常见问题」。
+- 浏览器使用独立 profile（`.data/chrome-profile`），不会动你日常浏览器的登录状态。
+
+### 方式二：手动粘贴 Cookie
+
+1. 用电脑浏览器登录 <https://vpn.syucu.edu.cn/>，进入教务系统页面；
+2. 按 `F12` 打开开发者工具 → **Network（网络）** → 刷新页面 → 点任意 `jsxsd` 请求 →
+   **Request Headers** 里的 `Cookie:` 一整行，或 **Application（应用）→ Cookies** 里
+   `vpn.syucu.edu.cn` 下的全部 Cookie；
+3. 复制成 `name=value; name2=value2; ...` 格式，粘贴到网页「② 手动粘贴 Cookie」框，点击保存。
+
+Cookie 有效期由学校 VPN 决定（通常数小时到数天）。失效后页面会提示「Cookie 已失效」，重新获取即可。
+
+## 4. 页面功能
+
+| 区域 | 说明 |
+|---|---|
+| Cookie 状态卡 | 显示是否已配置、脱敏后的 Cookie、更新时间 |
+| 扫码登录 | 显示登录窗口实时截图；登录完成后需点「获取 Cookie」手动读取保存 |
+| 手动粘贴 | 粘贴 Cookie 并立即校验 |
+| 课表预览 | 选择日期（自动定位所在周），显示本周 7 天课程、节次、时间、地点 |
+| 下载 | 「下载本周 ICS」；「下载未来 N 周」按周逐周抓取真实课表（默认本周+3 周） |
+
+## 5. 命令行用法
+
+源码运行：
+
+```bat
+python -m jwxt_ics                          :: 启动本地网页服务（默认，等同 serve）
+python -m jwxt_ics serve [--port 8765] [--no-browser]
+python -m jwxt_ics login [--timeout 300]    :: 打开登录窗口，登录后按回车手动获取并保存 Cookie
+python -m jwxt_ics check                    :: 检查 Cookie，打印学生信息与本周课程
+python -m jwxt_ics export [--date 2026-11-04] [--future 3] [--out 课表.ics] [--cookie "..."]
+```
+
+exe 运行（参数完全相同）：
+
+```bat
+syucu-ics.exe                                 :: 双击等同此命令：启动服务并打开浏览器
+syucu-ics.exe check
+syucu-ics.exe export --future 3 --out 课表.ics
+```
+
+`export` 默认导出目标日期所在周的 ICS；`--future N` 额外导出未来 N 周（逐周抓取真实课表）。
+默认输出到 `.data/exports/`。
+
+## 6. 把 ICS 导入日历
+
+- **iPhone**：把 `.ics` 发到手机（微信/邮件/AirDrop）→ 点开 → 添加到日历；或用「日历」App 的订阅方式。
+- **安卓**：用系统日历或 Google 日历导入；也可以下载 "ICSx5" 等开源 App 订阅本地文件。
+- **Outlook**：文件 → 打开并导出 → 导入/导出 → 从 iCalendar 文件导入。
+- **Windows 日历**：双击 `.ics` 文件即可导入。
+
+> ICS 中的时间使用 `Asia/Shanghai` 时区；课程名称、地点、节次、学分、课程属性写入日程详情，
+> 支持可选课前提醒（当前网页导出默认不带提醒；需要提醒可在生成的 ICS 里加 `VALARM`，见 `jwxt_ics/ics.py`）。
+
+## 7. 工作原理（技术细节）
+
+- 基础地址（VPN 应用前缀）：
+  `https://vpn.syucu.edu.cn/https/77726476706e69737468656265737421fae00f8f3e256b45300d8db9d6562d`
+- 课表接口：`GET {base}/jsxsd/framework/main_index_loadkb.jsp?rq=YYYY-MM-DD&sjmsValue=<时间模式>`
+  - `rq`：目标周内任意一天，工具传**周一**；
+  - `sjmsValue`：从主页 `<select id="sjms">` 提取（默认节次模式）；
+  - 返回的是「按周过滤」后的真实课表片段。
+- 每周以**周一**开始：`周一的日期 = 目标日期 - (weekday)`。
+- 同一门跨多节的课会在 HTML 中重复出现（每个节次行一次），工具按
+  `(星期, 课程名, 地点)` 合并节次，得到完整时间跨度（如周一 1–8 节 08:30–16:20）。
+- 生成 RFC5545 标准 `.ics`：CRLF、75 字节折叠、TEXT 转义、Asia/Shanghai VTIMEZONE、稳定唯一 UID。
+
+## 8. 目录结构
+
+```
+jwxt-ics/
+├─ syucu-ics.exe         # 打包好的单文件 exe（双击运行）
+├─ 启动.bat                  # 源码方式双击启动
+├─ build_exe.bat             # 重新打包 exe
+├─ exe_entry.py              # exe 入口
+├─ requirements.txt
+├─ SPEC.md                   # 开发契约/实现细节
+├─ jwxt_ics/
+│  ├─ config.py              # 配置与 Cookie 文本处理（含 exe 模式数据目录）
+│  ├─ netclient.py           # 教务系统网络客户端
+│  ├─ timetable.py           # 课表 HTML 解析
+│  ├─ ics.py                 # ICS 生成
+│  ├─ cdp.py                 # Chrome DevTools Protocol 客户端
+│  ├─ qrlogin.py             # 扫码登录会话
+│  ├─ server.py              # 本地 HTTP 服务
+│  ├─ cli.py                 # 命令行入口
+│  └─ static/                # 网页前端（打包时嵌入 exe）
+├─ fixtures/                 # 真实响应样本（离线测试用，含个人课表）
+├─ tests/                    # 单元 / 验收测试
+├─ samples/                  # 示例 ICS
+└─ .data/                    # 本地数据：config.json（含 cookie）、日志、导出文件
+```
+
+## 9. 打包成单文件 exe
+
+已提供打包好的 **`syucu-ics.exe`**（单个文件，无需安装 Python，可复制到任意文件夹运行）。
+重新打包只需双击 **`build_exe.bat`**（需要本机有 Python 3.12 + 网络安装 PyInstaller），等价命令：
+
+```bat
+python -m pip install pyinstaller
+python -m PyInstaller --noconfirm --clean --onefile --console --name jwxt-ics ^
+    --add-data "jwxt_ics/static;jwxt_ics/static" ^
+    --hidden-import websockets.sync.client --hidden-import websockets.sync.server ^
+    exe_entry.py
+```
+
+打包说明：
+
+- 产物：`syucu-ics.exe`；运行时 `.data` 数据目录在 **exe 同目录**（不可写时回退 `%LOCALAPPDATA%\jwxt-ics\.data`）。
+- 单文件模式首次启动会解压自身到临时目录，约 1–3 秒；杀毒软件偶尔会对 PyInstaller 打包的程序误报，
+  如被拦截请添加信任/白名单。
+- 网页前端已嵌入 exe（`--add-data`），不需要额外文件；扫描二维码/登录窗口仍需要系统装有 Chrome 或 Edge。
+
+## 10. 隐私与安全
+
+- Cookie 仅保存在本机 `.data/config.json`（源码运行时在项目内，exe 运行时在 exe 同目录/`%LOCALAPPDATA%`），
+  不会上传；日志与网页接口中只显示脱敏值。
+- `.data/`、`fixtures/` 已加入 `.gitignore`，**不要**把这两个目录发给别人（含个人课表与凭据）。
+- 本工具只在 `127.0.0.1` 上提供网页服务，不监听局域网。
+- 如不再需要，删除 `.data/config.json` 即可清除 Cookie；在教务系统/VPN 里修改密码或注销会话可使其立即失效。
+
+## 11. 常见问题
+
+1. **提示「Cookie 无效或已过期」**：重新扫码登录或重新粘贴 Cookie。
+2. **扫码时没有弹出浏览器**：确认已安装 Chrome 或 Edge；用上面的一行命令确认 `find_browser()` 有输出，
+   为空则设置 `set JWXT_BROWSER=C:\Program Files\Google\Chrome\Application\chrome.exe` 后重试；
+   公司/学校的组策略可能禁止浏览器远程调试，此时请用手动方式。浏览器启动失败的原始输出会记录在
+   `.data/chrome-launch.log`（正常登录成功后不会再需要这个文件）。
+3. **扫码登录后一直显示「等待登录」**：这是正常的——工具**不会自动获取** Cookie。请先在浏览器窗口里
+   完成扫码/账号密码登录，看到 VPN 门户或应用页面后，回到工具页点 **「获取 Cookie」**。
+4. **点「获取 Cookie」提示「登录窗口仍停留在登录页」或「未检测到 VPN 登录 Cookie」**：
+   说明浏览器里还没完成登录（或需要二次验证）。请在登录窗口内完成登录后再次点击；
+   若登录窗口已被关闭，重新点「扫码登录」即可。请勿在登录完成前点击获取。
+5. **扫码报浏览器启动失败/端口异常**：先关闭所有由工具启动的 Chrome 窗口，删除 `.data/chrome-profile*`
+   目录后重试；确认没有残留 Chrome 进程占用 profile（任务管理器结束 `chrome.exe` 亦可）。
+6. **「当前日期不在教学周历内」**：今天不是教学周（假期/开学前），页面可用日期选择器选一个教学周内日期试导出。
+7. **没有导出任何课程**：该周可能没有课（考试周/假期），或课表尚未发布。
+8. **端口被占用**：默认从 8765 起自动尝试后续端口，以启动日志打印的地址为准（同机可同时跑多个实例，端口自动 +1）。
+9. **ICS 导入后没有提醒**：本工具默认不加 VALARM 提醒，可在日历 App 里统一设置。
+10. **双击 exe 提示「Windows 已保护你的电脑」**：点「更多信息 → 仍要运行」；这是未签名程序的常规提示。
+11. **exe 找不到 `.data`/Cookie 丢了**：`.data` 在 exe 同目录；若 exe 放在 Program Files 等不可写目录，
+    数据会存到 `%LOCALAPPDATA%\jwxt-ics\.data`。复制 exe 时把 `.data` 一起复制即可保留 Cookie。
+
+## 12. 测试
+
+```bat
+python -m unittest discover -s tests -t . -v
+```
+
+包括解析器（真实 fixtures）、ICS 格式校验、网络客户端、Web 接口、CDP mock 等测试，均不依赖真实网络。
+
+- 独立验收报告：`QA_REPORT.md`（环境、结果表、问题清单、实机扫码验证步骤）
+- 独立 ICS 校验器：`python tests/validate_ics.py 文件.ics`（可选 `--expect-events N`、`--selftest`）
+- 真实链路测试（需要有效 Cookie）：`set JWXT_LIVE=1 && python -m unittest tests.test_acceptance -v`
+- 已验证：全仓 **286 个用例通过**（3 个 live 用例默认跳过）；真实链路 check/export/服务端 E2E 通过；
+  扫码登录 → **手动点击「获取 Cookie」** 的服务端全链路（mock CDP）通过。
+  真实 Chrome/Edge 扫码窗口需在你的桌面上实机验证一次（开发沙箱无法启动浏览器），步骤见 QA_REPORT.md §9。
+
+## 13. 免责声明
+
+仅用于个人课表导出，便于自己安排时间；请遵守学校网络与信息系统使用规定，不要将 Cookie 分享给他人，
+不要高频请求教务系统。课表以教务系统实际显示为准。
+
+## 发布
+
+GitHub 仓库：https://github.com/cgcqy123-ctrl/syucu-ics
+
+Release 资源：
+
+- `syucu-ics.exe`：单文件可执行程序（内置 Python 与依赖，无需目标电脑安装依赖）
+- `syucu-ics.exe.sha256`：自动更新校验用的 SHA-256 摘要
+
+更新流程：exe 启动时检查该仓库最新 Release；点击「下载并安装」后下载 exe 并校验摘要，退出程序后自动替换，下次启动生效。
