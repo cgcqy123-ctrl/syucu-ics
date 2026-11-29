@@ -261,7 +261,7 @@ def write_ics(path: str | Path, events: list[IcsEvent], calendar_name: str) -> P
 - VEVENT：`UID`（稳定且唯一：如 `sha1(f"{week_no}|{day}|{name}|{location}|{periods}|{date}")[:20] + "@jwxt-ics.syucu"`）、`DTSTAMP`（UTC，`now(timezone.utc)` 格式化 `%Y%m%dT%H%M%SZ`）、`DTSTART;TZID=Asia/Shanghai:YYYYMMDDTHHMMSS`、`DTEND` 同、`SUMMARY`、`LOCATION`（空则省略）、`DESCRIPTION`、`STATUS:CONFIRMED`、`TRANSP:OPAQUE`。
 - DESCRIPTION 建议多行（转义后的 `\n`）：
   `第{week_no}周 星期X 第1-8节\n学分：1 属性：必修\n分组：…`
-- `reminder_minutes > 0` 时给每个 VEVENT 加 `BEGIN:VALARM`（ACTION:DISPLAY, TRIGGER:-PT{n}M, DESCRIPTION:课程提醒）；默认 0 不加。
+- `reminder_minutes > 0` 时给每个 VEVENT 加 `BEGIN:VALARM`（ACTION:DISPLAY, TRIGGER:-PT{n}M, DESCRIPTION:课程提醒）；库默认 0 不加，但网页/CLI 导出默认传 `DEFAULT_REMINDER_MINUTES=15`。
 - `events_from_timetable` 用 `tt.monday + (day-1)` 算日期，`start/end` 用 CourseSlot 的 time。
 - 模块必须可脱离网络单测（喂构造的 WeekTimetable）。
 

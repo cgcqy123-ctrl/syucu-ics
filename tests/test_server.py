@@ -555,6 +555,8 @@ class ServerAPITests(unittest.TestCase):
         self.assertTrue(text.startswith("BEGIN:VCALENDAR\r\n"))
         self.assertTrue(text.endswith("END:VCALENDAR\r\n"))
         self.assertEqual(text.count("BEGIN:VEVENT"), 3)
+        self.assertEqual(text.count("BEGIN:VALARM"), 3)
+        self.assertIn("TRIGGER:-PT15M", text)
         self.assertIn("SUMMARY:机电认知实训", text)
         self.assertIn("DTSTART;TZID=Asia/Shanghai:20261102T083000", text)
         self.assertIn("第11周", text)

@@ -288,6 +288,7 @@ class CdpBrowser:
                 self._ws = self._connect_page(url)
                 self.call("Network.enable")
                 self.call("Page.enable")
+                self._ensure_page_url(url)
                 self._started = True
             except Exception:
                 self.stop()
@@ -681,6 +682,25 @@ class CdpBrowser:
             raise
         self._ws_stack = stack
         return ws
+
+    def _ensure_page_url(self, url: str) -> None:
+        """确保当前页面已经导航到目标地址。"""
+        current = ""
+        try:
+            history = self.call("Page.getNavigationHistory")
+            entries = history.get("entries") if isinstance(history, dict) else None
+            index = history.get("currentIndex") if isinstance(history, dict) else None
+            if isinstance(entries, list) and isinstance(index, int) and 0 <= index < len(entries):
+                current = str(entries[index].get("url") or "")
+        except CdpError:
+            current = ""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        if host and host in current:
+            return
+        try:
+            self.call("Page.navigate", url=url)
+        except CdpError as exc:
+            raise CdpError(f"无法在浏览器中打开登录页：{exc}") from exc
 
     def _pick_page_target(self, url: str) -> dict:
         """从 ``/json/list`` 选一个页面 target；没有则用 ``/json/new`` 兜底创建。"""

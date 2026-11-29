@@ -32,7 +32,7 @@ from .config import (
     normalize_cookie,
     save_config,
 )
-from .ics import build_calendar, events_from_timetable, write_ics
+from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable, write_ics
 from .netclient import AuthError, JwxtClient, NetworkError, NotInSemesterError
 from .timetable import WeekTimetable, monday_of
 from .updater import UpdateError, check_update, current_version, download_update, apply_update
@@ -314,7 +314,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     events = []
     for timetable in weeks:
-        events.extend(events_from_timetable(timetable))
+        events.extend(events_from_timetable(timetable, reminder_minutes=DEFAULT_REMINDER_MINUTES))
     if not events:
         _print_error("本周没有可导出的课程（可能为假期或课表为空）。")
         return 1

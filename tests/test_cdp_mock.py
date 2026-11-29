@@ -231,6 +231,7 @@ class CdpBrowserMockTest(MockCdpServerTestBase):
         self.make_browser()
         self.assertGreaterEqual(self.server.state.command_count("Network.enable"), 1)
         self.assertGreaterEqual(self.server.state.command_count("Page.enable"), 1)
+        self.assertIn(LOGIN_URL, self.server.state.navigate_urls, "start() 应确保页面导航到登录地址")
 
     def test_env_cdp_port_connects_without_launching(self) -> None:
         # 环境变量 JWXT_CDP_PORT 存在时必须只连接、绝不启动浏览器；

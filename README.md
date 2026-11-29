@@ -1,5 +1,7 @@
 # syucu-ics：沈阳城市建设学院教务系统日程生成器
 
+<p align="center"><img src="assets/syucu-ics.png" width="120" alt="syucu-ics 图标"></p>
+
 把**沈阳城市建设学院教务系统**（WebVPN + 正方 jsxsd）首页的**本周课表**自动抓取并生成标准 `.ics` 日历文件，
 可导入手机 / 电脑日历（iPhone、安卓、Outlook、Windows 日历等）。
 
@@ -7,7 +9,10 @@
 - ✅ Windows 原生窗口界面（wxPython + WebView2），无需打开系统浏览器，Cookie 只存本机
 - ✅ **扫码获取 Cookie**：exe 内置 Chromium 内核，进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
 - ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
-- ✅ 纯 Python 标准库 + requests/lxml/websockets，无云端服务、无第三方日历库
+- ✅ 生成的 ICS 默认带 **课前 15 分钟提醒**（VALARM），手机日历导入后不用再逐个设置
+- ✅ 纯 Python 标准库 + requests/lxml/websockets/wxPython，无云端服务、无第三方日历库
+
+> **建议每周使用一次**：Cookie 会过期，课表也按教学周更新；每周重新打开程序并点一次「获取 Cookie」，可以保证导出的是当周最新课表。
 
 ---
 
@@ -138,7 +143,7 @@ syucu-ics.exe export --future 3 --out 课表.ics
 - **Windows 日历**：双击 `.ics` 文件即可导入。
 
 > ICS 中的时间使用 `Asia/Shanghai` 时区；课程名称、地点、节次、学分、课程属性写入日程详情，
-> 支持可选课前提醒（当前网页导出默认不带提醒；需要提醒可在生成的 ICS 里加 `VALARM`，见 `jwxt_ics/ics.py`）。
+> 每个课程事件默认带课前 **15 分钟**提醒（`VALARM`），手机日历导入后无需再批量设置。
 
 ## 7. 工作原理（技术细节）
 

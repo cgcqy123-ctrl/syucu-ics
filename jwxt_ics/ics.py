@@ -37,6 +37,7 @@ __all__ = [
     "write_ics",
     "TIMEZONE_NAME",
     "PRODID",
+    "DEFAULT_REMINDER_MINUTES",
 ]
 
 TIMEZONE_NAME: str = "Asia/Shanghai"
@@ -53,6 +54,9 @@ DEFAULT_CALENDAR_NAME: str = "课表"
 
 VALARM_DESCRIPTION: str = "课程提醒"
 """VALARM 的 DISPLAY 描述。"""
+
+DEFAULT_REMINDER_MINUTES: int = 15
+"""应用默认的课前提醒分钟数（网页与命令行导出均使用）。"""
 
 _MAX_LINE_OCTETS: int = 75
 """RFC5545 单行上限（不含 CRLF；续行含行首空格）。"""

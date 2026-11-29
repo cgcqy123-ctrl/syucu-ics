@@ -35,7 +35,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import config
-from .ics import build_calendar, events_from_timetable
+from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable
 from .netclient import (
     AuthError,
     JwxtClient,
@@ -1177,7 +1177,7 @@ class AppHandler(BaseHTTPRequestHandler):
 
         events = []
         for tt in weeks:
-            events.extend(events_from_timetable(tt))
+            events.extend(events_from_timetable(tt, reminder_minutes=DEFAULT_REMINDER_MINUTES))
         calendar_name = _calendar_name(weeks)
         filename = _export_filename(weeks)
         try:
