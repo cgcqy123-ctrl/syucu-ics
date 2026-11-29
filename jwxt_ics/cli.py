@@ -68,7 +68,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("check", help="检查当前 cookie 并打印本周概况")
 
-    p_update = sub.add_parser("update", help="检查 GitHub Release 更新")
+    p_update = sub.add_parser("update", help="检查 CNB Release 更新")
     p_update.add_argument("--download", action="store_true", help="发现新版本时下载到本地（退出后自动安装）")
     return parser
 

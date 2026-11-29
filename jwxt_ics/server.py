@@ -45,7 +45,7 @@ from .netclient import (
 from .qrlogin import QrLoginSession
 from .timetable import NotInSemesterError as ParseNotInSemesterError
 from .timetable import WeekTimetable, monday_of
-from .updater import UpdateManager
+from .updater import RELEASE_PAGE, UpdateManager
 
 __all__ = ["STATE", "UPDATE_MANAGER", "AppState", "serve", "DEFAULT_PORT", "HOST"]
 
@@ -919,18 +919,21 @@ class AppHandler(BaseHTTPRequestHandler):
 
     # -- 自动更新 ---------------------------------------------------------
     def _redirect_release(self) -> None:
-        """跳转到 GitHub Release（目标地址由服务端提供）。"""
-        self._send_empty(302, [("Location", "https://github.com/cgcqy123-ctrl/syucu-ics/releases/latest")])
+        """跳转到 CNB Release 页面（目标地址由服务端提供）。"""
+        self._send_empty(302, [("Location", RELEASE_PAGE)])
 
     def _api_update(self) -> None:
-        """返回 GitHub Release 更新状态。"""
+        """返回 CNB Release 更新状态。"""
         self._send_json(200, {"ok": True, **UPDATE_MANAGER.snapshot()})
 
     def _api_update_check(self) -> None:
-        """后台检查最新版本；body.auto_download=true 时检查后自动下载。"""
+        """检查最新版本并**等待结果**后返回；body.auto_download=true 时检查后自动下载。
+
+        等待完成再返回，避免前端第一次点击「重新检查」读到旧状态。
+        """
         data = self._read_json()
         auto = bool(data.get("auto_download", False))
-        UPDATE_MANAGER.check(auto_download=auto)
+        UPDATE_MANAGER.check(auto_download=auto, wait=True)
         self._send_json(200, {"ok": True, **UPDATE_MANAGER.snapshot()})
 
     def _api_update_download(self) -> None:

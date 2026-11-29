@@ -1,7 +1,8 @@
-"""GitHub Release 自动更新（仅打包 exe 模式）。
+"""CNB Release 自动更新（仅打包 exe 模式）。
 
 功能：
-* 查询 ``cgcqy123-ctrl/syucu-ics`` 的最新 Release，比较语义化版本号；
+* 从 CNB 仓库页 ``https://cnb.cool/cgcqy123-ctrl/syucu-ics/-/releases``
+  读取最新 Release（匿名可访问，页面内嵌 JSON），比较语义化版本号；
 * 下载 release 中的 ``.exe`` 与同名 ``.sha256``，校验 SHA-256 后写入 ``<exe>.new``；
 * 生成一个临时 PowerShell 脚本，在工具退出后替换旧 exe；下次启动自动生效。
 
@@ -39,7 +40,11 @@ __all__ = [
 ]
 
 UPDATE_REPO: str = "cgcqy123-ctrl/syucu-ics"
-RELEASES_API: str = f"https://api.github.com/repos/{UPDATE_REPO}/releases/latest"
+CNB_BASE: str = "https://cnb.cool"
+#: CNB 仓库 Release 列表页（匿名可读，内嵌 __NEXT_DATA__ JSON）
+RELEASES_API: str = f"{CNB_BASE}/{UPDATE_REPO}/-/releases"
+#: Release 详情页（前端「前往 Release 下载」跳转目标）
+RELEASE_PAGE: str = f"{CNB_BASE}/{UPDATE_REPO}/-/releases"
 HTTP_TIMEOUT: float = 12.0
 DOWNLOAD_TIMEOUT: float = 180.0
 USER_AGENT: str = "syucu-ics-updater/1.0"
@@ -70,18 +75,69 @@ def _request(url: str, *, timeout: float = HTTP_TIMEOUT, headers: dict[str, str]
         return response.read(), {key.lower(): value for key, value in response.headers.items()}
 
 
+def _normalize_release(rel: dict[str, Any]) -> dict[str, Any]:
+    """把 CNB 页面里的 release 对象转换成内部统一格式。"""
+    tag_ref = str(rel.get("tag_ref") or "")
+    tag = tag_ref.rsplit("/", 1)[-1] if tag_ref else ""
+    assets: list[dict[str, Any]] = []
+    raw_assets = rel.get("assets")
+    if isinstance(raw_assets, list):
+        for item in raw_assets:
+            if not isinstance(item, dict):
+                continue
+            path = str(item.get("path") or "")
+            if path.startswith("https://"):
+                url = path
+            elif path.startswith("/"):
+                url = CNB_BASE + path
+            else:
+                continue
+            assets.append(
+                {
+                    "name": str(item.get("name") or ""),
+                    "size": int(item.get("size_in_byte") or 0),
+                    "browser_download_url": url,
+                }
+            )
+    return {
+        "tag_name": tag,
+        "name": str(rel.get("title") or tag),
+        "body": str(rel.get("body") or ""),
+        "published_at": str(rel.get("published_at") or ""),
+        "html_url": f"{RELEASE_PAGE}/tag/{tag}" if tag else RELEASE_PAGE,
+        "assets": assets,
+        "draft": bool(rel.get("is_draft")),
+        "prerelease": bool(rel.get("is_prerelease")),
+    }
+
+
 def _latest_release() -> dict[str, Any]:
+    """从 CNB Release 列表页解析最新 Release（匿名可访问）。"""
     try:
-        raw, _ = _request(RELEASES_API, headers={"Accept": "application/vnd.github+json"})
+        raw, _ = _request(RELEASES_API, headers={"Accept": "text/html,application/xhtml+xml"})
     except (urllib.error.URLError, OSError) as exc:
-        raise UpdateError(f"无法连接 GitHub：{exc}") from exc
+        raise UpdateError(f"无法连接 CNB：{exc}") from exc
+    text = raw.decode("utf-8", errors="replace")
+    match = re.search(r'<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)</script>', text)
+    if not match:
+        raise UpdateError("CNB 页面结构已变化，无法解析 Release 信息")
     try:
-        data = json.loads(raw.decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as exc:
-        raise UpdateError("GitHub 返回的数据格式不正确") from exc
-    if not isinstance(data, dict) or "tag_name" not in data:
-        raise UpdateError("GitHub 暂无可用 Release")
-    return data
+        payload = json.loads(match.group(1))
+        releases = (
+            payload["props"]["pageProps"]["initialState"]["slug"]["repo"]
+            ["releases"]["list"]["data"]["releases"]
+        )
+    except (ValueError, KeyError, TypeError) as exc:
+        raise UpdateError("CNB 返回的数据格式不正确") from exc
+    if not isinstance(releases, list) or not releases:
+        raise UpdateError("CNB 暂无可用 Release")
+    chosen = next(
+        (item for item in releases if isinstance(item, dict) and item.get("is_latest")),
+        releases[0],
+    )
+    if not isinstance(chosen, dict):
+        raise UpdateError("CNB 返回的 Release 数据不完整")
+    return _normalize_release(chosen)
 
 def check_update(release: dict[str, Any] | None = None) -> dict[str, Any]:
     """查询最新版本，返回状态字典（``current``/``latest``/``available`` 等）。"""
@@ -100,7 +156,7 @@ def check_update(release: dict[str, Any] | None = None) -> dict[str, Any]:
         "available": available,
         "published_at": str(release.get("published_at") or ""),
         "notes": str(release.get("body") or ""),
-        "url": str(release.get("html_url") or f"https://github.com/{UPDATE_REPO}/releases/latest"),
+        "url": str(release.get("html_url") or RELEASE_PAGE),
         "has_asset": any(name.lower().endswith(".exe") for name in asset_names),
         "assets": asset_names,
     }
@@ -310,7 +366,7 @@ class UpdateManager:
             "latest": "",
             "available": False,
             "message": "尚未检查更新",
-            "url": f"https://github.com/{UPDATE_REPO}/releases/latest",
+            "url": RELEASE_PAGE,
             "bytes_downloaded": 0,
             "bytes_total": 0,
             "pending": False,
@@ -333,18 +389,27 @@ class UpdateManager:
     def _progress(self, downloaded: int, total: int) -> None:
         self._set(bytes_downloaded=downloaded, bytes_total=total)
 
-    def check(self, *, auto_download: bool = False) -> None:
-        """后台检查（可选自动下载）。重复调用时若正在运行则忽略。"""
+    def check(self, *, auto_download: bool = False, wait: bool = False, wait_timeout: float = 30.0) -> None:
+        """后台检查（可选自动下载）。
+
+        :param wait: 为 True 时阻塞到本次检查结束（或超时），保证调用方拿到的
+            snapshot 是最新结果。之前不等待会导致前端第一次点击「重新检查」
+            时读到的仍是旧状态，需要再点一次才能看到结果。
+        :param wait_timeout: wait=True 时的最长等待秒数。
+        """
         with self._lock:
-            if self._thread and self._thread.is_alive():
-                return
-            self._thread = threading.Thread(
-                target=self._run,
-                args=(auto_download,),
-                name="syucu-updater",
-                daemon=True,
-            )
-            self._thread.start()
+            thread = self._thread
+            if thread is None or not thread.is_alive():
+                thread = threading.Thread(
+                    target=self._run,
+                    args=(auto_download,),
+                    name="syucu-updater",
+                    daemon=True,
+                )
+                self._thread = thread
+                thread.start()
+        if wait:
+            thread.join(timeout=wait_timeout)
 
     def _run(self, auto_download: bool) -> None:
         self._set(status="checking", message="正在检查最新版本…", bytes_downloaded=0, bytes_total=0)
