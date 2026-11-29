@@ -7,8 +7,10 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 import webbrowser
+from pathlib import Path
 
 __all__ = ["open_desktop_window", "is_desktop_available"]
 
@@ -68,6 +70,14 @@ def _open_chromium_app(url: str) -> bool:
     return False
 
 
+def _icon_path() -> Path | None:
+    """打包后从 _MEIPASS 取图标，源码运行时从项目根目录取。"""
+    base = getattr(sys, "_MEIPASS", None)
+    root = Path(base) if base else Path(__file__).resolve().parent.parent
+    target = root / "assets" / "syucu-ics.ico"
+    return target if target.is_file() else None
+
+
 class _WindowApp:
     """用 wx.App 承载一个带 WebView2 的窗口。"""
 
@@ -91,6 +101,9 @@ class _WindowApp:
             def OnInit(self) -> bool:
                 frame = wx.Frame(None, title=APP_TITLE, size=(1120, 800))
                 frame.SetMinSize((900, 620))
+                icon = _icon_path()
+                if icon is not None:
+                    frame.SetIcon(wx.Icon(str(icon)))
                 backend = html2.WebViewBackendEdge
                 web = html2.WebView.New(frame, backend=backend)
                 web.Bind(html2.EVT_WEBVIEW_NEWWINDOW, owner._on_new_window)
