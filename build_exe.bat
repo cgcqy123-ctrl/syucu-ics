@@ -67,7 +67,6 @@ echo [OK] 打包完成： dist\syucu-ics.exe
 for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do set "DESKTOP=%%D"
 if defined DESKTOP (
     copy /y "dist\syucu-ics.exe" "%DESKTOP%\syucu-ics.exe" >nul
-    copy /y "dist\syucu-ics.exe.sha256" "%DESKTOP%\syucu-ics.exe.sha256" >nul
     echo      已复制一份到桌面： %DESKTOP%\syucu-ics.exe
 ) else (
     echo      [提示] 未找到桌面路径，请手动复制 dist\syucu-ics.exe 到桌面。
