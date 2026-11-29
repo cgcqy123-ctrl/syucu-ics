@@ -36,10 +36,10 @@ python -m pip install -r requirements.txt
 1. 首次运行会在 exe **同目录**自动创建 `.data` 文件夹（保存 Cookie、日志、导出的 ICS）；
 2. 程序自动打开**应用窗口**（不是浏览器），之后按下面第 3 步获取 Cookie 即可；
 3. Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可（本工具未做代码签名）；
-4. 需要退出时点网页底部「关闭程序」按钮。
+4. 需要退出时直接关闭应用窗口即可，程序会自动退出。
 
 > 单文件 exe 内置 Chromium，体积约 204 MB；首次启动会解压到 `.data\pyi-runtime`，约 4–10 秒。
-> 双击运行**不会弹出黑色终端窗口**，只会打开应用窗口；退出时点窗口底部「关闭程序」，或直接关闭窗口。`.data` 跟随 exe 所在目录，换电脑时把 exe 和
+> 双击运行**不会弹出黑色终端窗口**，只会打开应用窗口；退出时直接关闭窗口即可。`.data` 跟随 exe 所在目录，换电脑时把 exe 和
 > `.data` 一起复制即可保留 Cookie。若 exe 所在目录不可写（如 Program Files），会自动改用
 > `%LOCALAPPDATA%\syucu-ics\.data`。
 
