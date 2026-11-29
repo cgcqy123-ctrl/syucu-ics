@@ -1118,7 +1118,15 @@ class AppHandler(BaseHTTPRequestHandler):
     def _api_shutdown(self) -> None:
         """关闭本地程序（无控制台窗口时使用）。"""
         self._send_json(200, {"ok": True, "message": "程序即将关闭"})
-        threading.Timer(0.4, lambda: os._exit(0)).start()
+
+        def _exit() -> None:
+            try:
+                if config.is_frozen():
+                    config.schedule_data_cleanup()
+            finally:
+                os._exit(0)
+
+        threading.Timer(0.4, _exit).start()
 
     def _api_qr_cancel(self) -> None:
         """取消扫码登录会话。"""

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -55,22 +57,96 @@ def _fallback_data_dir() -> Path:
     return root / "syucu-ics" / ".data"
 
 
+def _data_dir_path() -> Path:
+    """计算数据目录路径（不创建目录）。"""
+    env = os.environ.get("JWXT_DATA_DIR")
+    if env:
+        return Path(env)
+    exe_dir = _exe_dir()
+    return exe_dir / ".data" if exe_dir is not None else PROJECT_ROOT / ".data"
+
+
+def _hide_directory(directory: Path) -> None:
+    """在 Windows 上把数据目录设为隐藏。"""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32
+        attrs = kernel32.GetFileAttributesW(str(directory))
+        if attrs != -1:
+            # FILE_ATTRIBUTE_HIDDEN = 0x2，保留原有属性
+            kernel32.SetFileAttributesW(str(directory), attrs | 0x2)
+    except Exception:
+        pass
+
+
+def schedule_data_cleanup() -> None:
+    """退出后删除本次运行生成的 .data 目录（Windows 下等进程退出再删）。"""
+    if os.environ.get("JWXT_KEEP_DATA"):
+        return
+    if os.environ.get("JWXT_DATA_DIR"):
+        return  # 测试/开发显式指定的目录不动
+    target = _data_dir_path()
+    if not target.exists():
+        return
+    if os.name != "nt":
+        shutil.rmtree(target, ignore_errors=True)
+        return
+    try:
+        powershell = shutil.which("powershell.exe") or str(
+            Path(os.environ.get("SystemRoot") or r"C:\Windows")
+            / "System32"
+            / "WindowsPowerShell"
+            / "v1.0"
+            / "powershell.exe"
+        )
+        pid = os.getpid()
+        quoted = str(target).replace("'", "''")
+        script = (
+            f"$p = Get-Process -Id {pid} -ErrorAction SilentlyContinue; "
+            f"if ($p) {{ [void]$p.WaitForExit(15000) }}; "
+            "$deadline = (Get-Date).AddSeconds(20); "
+            f"while ((Test-Path -LiteralPath '{quoted}') -and ((Get-Date) -lt $deadline)) {{ "
+            f"Remove-Item -LiteralPath '{quoted}' -Recurse -Force -ErrorAction SilentlyContinue; "
+            "Start-Sleep -Milliseconds 500 "
+            "}"
+        )
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        proc = subprocess.Popen(
+            [
+                powershell,
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                script,
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=flags,
+            close_fds=True,
+        )
+    except Exception:
+        pass
+
+
 def data_dir() -> Path:
     """返回数据目录（日志、截图、导出文件、配置文件所在）；不存在则创建。"""
     env = os.environ.get("JWXT_DATA_DIR")
-    if env:
-        directory = Path(env)
-    else:
-        exe_dir = _exe_dir()
-        directory = exe_dir / ".data" if exe_dir is not None else PROJECT_ROOT / ".data"
+    directory = _data_dir_path()
     try:
         directory.mkdir(parents=True, exist_ok=True)
+        _hide_directory(directory)
         return directory
     except OSError:
         if env:  # 显式指定的目录不可写时直接报错，便于排查
             raise
         fallback = _fallback_data_dir()
         fallback.mkdir(parents=True, exist_ok=True)
+        _hide_directory(fallback)
         return fallback
 
 

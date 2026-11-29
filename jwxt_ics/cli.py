@@ -27,10 +27,12 @@ from .config import (
     DEFAULT_SJMS_VALUE,
     DEFAULT_TARGET_COOKIE,
     data_dir,
+    is_frozen,
     load_config,
     mask_cookie,
     normalize_cookie,
     save_config,
+    schedule_data_cleanup,
 )
 from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable, write_ics
 from .netclient import AuthError, JwxtClient, NetworkError, NotInSemesterError
@@ -132,6 +134,8 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     finally:
         server.shutdown()
         server.server_close()
+        if is_frozen() and not args.no_browser:
+            schedule_data_cleanup()
         if os.name == "nt":
             try:
                 ctypes.windll.kernel32.FreeConsole()
