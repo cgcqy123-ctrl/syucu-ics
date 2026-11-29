@@ -1,7 +1,7 @@
-"""PyInstaller 打包入口：双击 exe 启动本地网页服务（无控制台窗口）。
+"""PyInstaller 打包入口：双击 exe 启动 Windows 原生窗口（无控制台窗口）。
 
 用法（与源码运行一致）：
-    双击 exe                        -> 启动网页服务并自动打开浏览器
+    双击 exe                        -> 启动本地服务并打开原生 WebView2 窗口
     syucu-ics.exe check             -> 检查 Cookie（会附加/打开控制台输出）
     syucu-ics.exe export --future 3 -> 命令行导出 ICS
 """
@@ -12,7 +12,7 @@ import multiprocessing
 import os
 import sys
 
-import jwxt_ics.updater
+import jwxt_ics.updater  # noqa: F401 - 确保 PyInstaller 收集更新模块
 
 from jwxt_ics.cli import main
 
@@ -48,7 +48,32 @@ def _setup_windows_stdio() -> None:
         pass
 
 
+def _log_crash(text: str) -> None:
+    try:
+        from jwxt_ics.config import data_dir
+
+        target = data_dir() / "crash.log"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with open(target, "a", encoding="utf-8") as handle:
+            handle.write(text.rstrip() + "\n")
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
     _setup_windows_stdio()
     multiprocessing.freeze_support()
-    sys.exit(main(sys.argv[1:]))
+    import threading
+    import traceback
+
+    def _thread_hook(args: object) -> None:
+        _log_crash("".join(traceback.format_exception(args.exc_type, args.exc_value, args.exc_traceback)))
+
+    threading.excepthook = _thread_hook
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit:
+        raise
+    except BaseException:
+        _log_crash(traceback.format_exc())
+        raise

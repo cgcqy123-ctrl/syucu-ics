@@ -1,16 +1,21 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+import os
+import wx as _wx
+
+_WX_DIR = os.path.dirname(_wx.__file__)
+
 
 a = Analysis(
     ['exe_entry.py'],
     pathex=[],
-    binaries=[],
+    binaries=[(os.path.join(_WX_DIR, 'WebView2Loader.dll'), 'wx')],
     datas=[('jwxt_ics/static', 'jwxt_ics/static'), ('vendor/chromium', 'vendor/chromium'), ('THIRD_PARTY_NOTICES.md', '.')],
-    hiddenimports=['websockets.sync.client', 'websockets.sync.server'],
+    hiddenimports=['websockets.sync.client', 'websockets.sync.server', 'wx', 'wx.html2'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['tkinter', 'pytest'],
+    excludes=['tkinter', 'pytest', 'numpy', 'webview', 'clr', 'clr_loader', 'pythonnet', 'bottle'],
     noarchive=False,
     optimize=0,
 )

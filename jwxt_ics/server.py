@@ -27,7 +27,6 @@ import sys
 import threading
 import time
 import traceback
-import webbrowser
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1276,12 +1275,8 @@ def _warm_cache_worker(cookie: str) -> None:
 
 
 def _open_browser_tab(port: int) -> None:
-    """在系统默认浏览器打开本地页面。"""
-    url = f"http://{HOST}:{port}/"
-    try:
-        webbrowser.open(url)
-    except Exception:  # pragma: no cover - 无桌面环境时忽略
-        _LOGGER.warning("自动打开浏览器失败，请手动访问 %s", url)
+    """兼容旧接口：保留函数但不再自动打开系统浏览器。"""
+    _LOGGER.debug("本地服务已就绪：http://%s:%d/（窗口由 CLI 桌面入口打开）", HOST, port)
 
 
 def _port_available(port: int) -> bool:

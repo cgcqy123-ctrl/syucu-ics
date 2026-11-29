@@ -17,13 +17,13 @@
 1. **Cookie 输入**：手动粘贴 cookie 字符串（用户从浏览器 DevTools 复制），或从配置文件读取。
 2. **扫码获取 Cookie**：工具启动一个受控的 Chrome/Edge 窗口打开 VPN 登录页，用户在窗口里用手机扫码（今日校园/企业微信/钉钉）或账号密码登录；工具通过 Chrome DevTools Protocol 轮询浏览器 Cookie，自动拿到 `wengine_vpn_ticketvpn_syucu_edu_cn`，无需手动复制。
 
-GUI：本地 HTTP 服务 + 单页网页（默认 `http://127.0.0.1:8765`），`python -m jwxt_ics` 启动并自动打开浏览器。另有 CLI `python -m jwxt_ics export ...`。
+GUI：本地 HTTP 服务 + 单页网页，`python -m jwxt_ics` 启动后由 **wxPython + 系统 WebView2 原生窗口**承载（不再打开系统浏览器）；`--no-browser` 仅启动服务，`--browser` 可回退浏览器模式。另有 CLI `python -m jwxt_ics export ...`。
 
 ## 2. 环境与依赖
 
 - Windows，Python 3.12（命令 `python` 在 PATH 中）。
 - 已安装可用：`requests 2.34+`、`lxml`、`websockets 17+`（含 `websockets.sync`）、`qrcode`、`Pillow`。
-- 工具运行依赖只允许这三个第三方包：`requests`、`lxml`、`websockets`。其余一律用标准库。**不要**引入 flask/fastapi/icalendar/pywin32/selenium 等。
+- 工具运行依赖只允许这四个第三方包：`requests`、`lxml`、`websockets`、`wxPython`（仅用于 Windows 原生窗口承载前端）。其余一律用标准库。**不要**引入 flask/fastapi/icalendar/pywin32/selenium 等。
 - 无外网 CDN 资源（前端不能引 CDN，离线可用）。
 - 终端是 Windows 中文控制台（cp936），print 中文可以，但不要 print emoji；文件写入统一 UTF-8。
 

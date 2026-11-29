@@ -1,8 +1,8 @@
 """命令行入口。
 
 用法：
-    python -m jwxt_ics                     # 启动本地网页服务
-    python -m jwxt_ics serve [--port 8765] [--no-browser]
+    python -m jwxt_ics                     # 启动 Windows 原生窗口（源码运行）
+    python -m jwxt_ics serve [--port 8765] [--no-browser] [--browser]
     python -m jwxt_ics export [--date YYYY-MM-DD] [--future N] [--out FILE] [--cookie "..."]
     python -m jwxt_ics login [--timeout 300]
     python -m jwxt_ics check
@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import argparse
 import sys
+import ctypes
+import os
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -50,7 +52,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_serve = sub.add_parser("serve", help="启动本地网页服务（默认）")
     p_serve.add_argument("--port", type=int, default=8765, help="监听端口（默认 8765）")
-    p_serve.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
+    p_serve.add_argument("--no-browser", action="store_true", help="不打开窗口；仅启动本地服务（无窗口模式）")
+    p_serve.add_argument("--browser", action="store_true", help="改用系统默认浏览器打开（兼容旧行为）")
 
     p_export = sub.add_parser("export", help="导出 ICS 文件")
     p_export.add_argument("--date", default=None, help="目标周内任意日期，默认今天（YYYY-MM-DD）")
@@ -80,23 +83,60 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     from .server import serve
 
     try:
-        server, port = serve(port=args.port, open_browser=not args.no_browser)
+        server, port = serve(port=args.port, open_browser=False)
     except OSError as exc:
         _print_error(f"无法启动本地服务：{exc}")
         return 1
     url = f"http://127.0.0.1:{port}/"
     print(f"[OK] 本地服务已启动：{url}")
-    print("     按 Ctrl+C 停止服务。")
+    if args.no_browser:
+        print("     无窗口模式；请手动访问上述地址。按 Ctrl+C 停止服务。")
+    else:
+        print("     正在打开原生窗口；关闭窗口即可退出程序。")
     worker = threading.Thread(target=server.serve_forever, name="jwxt-http", daemon=True)
     worker.start()
     try:
-        while worker.is_alive():
-            worker.join(timeout=0.5)
-    except KeyboardInterrupt:
-        print("\n正在停止服务…")
+        if args.no_browser:
+            try:
+                while worker.is_alive():
+                    worker.join(timeout=0.5)
+            except KeyboardInterrupt:
+                print("\n正在停止服务…")
+        elif args.browser:
+            import webbrowser
+
+            webbrowser.open(url)
+            print("     已在系统浏览器打开；按 Ctrl+C 停止服务。")
+            try:
+                while worker.is_alive():
+                    worker.join(timeout=0.5)
+            except KeyboardInterrupt:
+                print("\n正在停止服务…")
+        else:
+            from .desktop import open_desktop_window
+
+            try:
+                open_desktop_window(url)
+            except KeyboardInterrupt:
+                pass
+            except Exception as exc:  # noqa: BLE001 - 窗口失败时回退到浏览器
+                _print_error(f"原生窗口启动失败，已回退到系统浏览器：{exc}")
+                import webbrowser
+
+                webbrowser.open(url)
+                try:
+                    while worker.is_alive():
+                        worker.join(timeout=0.5)
+                except KeyboardInterrupt:
+                    pass
     finally:
         server.shutdown()
         server.server_close()
+        if os.name == "nt":
+            try:
+                ctypes.windll.kernel32.FreeConsole()
+            except Exception:
+                pass
     return 0
 
 

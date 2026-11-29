@@ -410,12 +410,13 @@ class TestEnvironment(_ProjectTest):
         self.assertTrue(config_file.is_file(), f"缺少预置配置：{config_file}（需先 login 或写入 cookie）")
 
     def test_only_allowed_third_party_imports(self) -> None:
-        """SPEC §2：运行依赖只允许 requests / lxml / websockets，其余用标准库。
+        """SPEC §2：运行依赖只允许 requests / lxml / websockets / wxPython。
 
         ``urllib3`` 作为 requests 的传递依赖，SPEC §3 明确要求用
         ``urllib3.disable_warnings()``，因此视为允许项。
+        ``wx`` 是 wxPython 的导入名，用于 Windows 原生窗口。
         """
-        allowed = {"requests", "lxml", "websockets", "urllib3"}
+        allowed = {"requests", "lxml", "websockets", "urllib3", "wx"}
         stdlib = set(sys.stdlib_module_names)
         offenders: list[str] = []
         package_dir = PROJECT_ROOT / "jwxt_ics"
@@ -2169,9 +2170,9 @@ class TestWebStaticAndDocs(_ProjectTest):
             for line in (PROJECT_ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.strip().startswith("#")
         ]
-        self.assertEqual(len(lines), 3, f"依赖应只有 3 个：{lines}")
+        self.assertEqual(len(lines), 4, f"依赖应只有 4 个：{lines}")
         joined = "\n".join(lines).lower()
-        for package in ("requests", "lxml", "websockets"):
+        for package in ("requests", "lxml", "websockets", "wxpython"):
             self.assertIn(package, joined)
         for forbidden in ("flask", "fastapi", "icalendar", "selenium", "pywin32", "django"):
             self.assertNotIn(forbidden, joined, f"禁止的依赖：{forbidden}")

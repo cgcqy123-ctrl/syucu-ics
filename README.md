@@ -4,7 +4,7 @@
 可导入手机 / 电脑日历（iPhone、安卓、Outlook、Windows 日历等）。
 
 - ✅ 本周实际课表（不是学期模板）：日期、节次起止时间、上课地点全部来自教务系统当周数据
-- ✅ 本地网页界面（默认 <http://127.0.0.1:8765>），无需联网账号，Cookie 只存本机
+- ✅ Windows 原生窗口界面（wxPython + WebView2），无需打开系统浏览器，Cookie 只存本机
 - ✅ **扫码获取 Cookie**：exe 内置 Chromium 内核，进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
 - ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
 - ✅ 纯 Python 标准库 + requests/lxml/websockets，无云端服务、无第三方日历库
@@ -25,7 +25,7 @@ exe 启动后会后台检查 `cgcqy123-ctrl/syucu-ics` 的最新 Release，网�
 python -m pip install -r requirements.txt
 ```
 
-依赖仅三个：`requests`、`lxml`、`websockets`。
+依赖仅四个：`requests`、`lxml`、`websockets`、`wxPython`（原生窗口）。
 
 ## 2. 快速开始
 
@@ -34,19 +34,19 @@ python -m pip install -r requirements.txt
 双击 **`syucu-ics.exe`**（或把它复制到任意文件夹后双击）：
 
 1. 首次运行会在 exe **同目录**自动创建 `.data` 文件夹（保存 Cookie、日志、导出的 ICS）；
-2. 浏览器自动打开 <http://127.0.0.1:8765>，之后按下面第 3 步获取 Cookie 即可；
+2. 程序自动打开**应用窗口**（不是浏览器），之后按下面第 3 步获取 Cookie 即可；
 3. Windows SmartScreen 可能提示「未知发布者」，点「更多信息 → 仍要运行」即可（本工具未做代码签名）；
 4. 需要退出时点网页底部「关闭程序」按钮。
 
-> 单文件 exe 内置 Chromium，体积约 196 MB；首次启动会解压到 `.data\pyi-runtime`，约 4–10 秒。
-> 双击运行**不会弹出黑色终端窗口**，只会打开浏览器页面；退出时点网页底部「关闭程序」。`.data` 跟随 exe 所在目录，换电脑时把 exe 和
+> 单文件 exe 内置 Chromium，体积约 204 MB；首次启动会解压到 `.data\pyi-runtime`，约 4–10 秒。
+> 双击运行**不会弹出黑色终端窗口**，只会打开应用窗口；退出时点窗口底部「关闭程序」，或直接关闭窗口。`.data` 跟随 exe 所在目录，换电脑时把 exe 和
 > `.data` 一起复制即可保留 Cookie。若 exe 所在目录不可写（如 Program Files），会自动改用
 > `%LOCALAPPDATA%\syucu-ics\.data`。
 
 ### 方式二：Python 源码运行
 
 1. 双击 **`启动.bat`**（或在本目录执行 `python -m jwxt_ics`）。
-2. 浏览器自动打开 <http://127.0.0.1:8765>。
+2. 自动打开应用窗口（本地服务地址为 <http://127.0.0.1:8765>）。
 3. 点 **「① 扫码登录」**：
    - 工具会打开一个受控的内置 Chromium 窗口，显示 VPN 登录页；
    - 先进入今日校园用手机扫码，再进入【教务系统】输入学号/账号和密码登录；
@@ -122,7 +122,7 @@ python -m jwxt_ics export [--date 2026-11-04] [--future 3] [--out 课表.ics] [-
 exe 运行（参数完全相同）：
 
 ```bat
-syucu-ics.exe                                 :: 双击等同此命令：启动服务并打开浏览器
+syucu-ics.exe                                 :: 双击等同此命令：启动服务并打开应用窗口
 syucu-ics.exe check
 syucu-ics.exe export --future 3 --out 课表.ics
 ```
