@@ -368,7 +368,19 @@ def _cmd_update(args: argparse.Namespace) -> int:
             _print_error(str(exc))
             return 1
         print(downloaded.get("message") or "更新已下载")
-        print("关闭本程序后会自动安装，下次启动生效。")
+        if not downloaded.get("ok"):
+            print("下载未成功完成，未安排安装。")
+            return 1
+        # 下载成功只是写入 <exe>.new，必须调用 apply_update() 才会安排退出后替换。
+        try:
+            applied = apply_update()
+        except UpdateError as exc:
+            _print_error(str(exc))
+            return 1
+        if applied.get("ok") and applied.get("pending_install"):
+            print("已安排安装：关闭本程序后会自动替换，下次启动生效。")
+        else:
+            print(applied.get("message") or "未能安排自动安装，请手动替换 exe。")
     return 0
 
 

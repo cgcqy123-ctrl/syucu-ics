@@ -83,12 +83,19 @@ def _hide_directory(directory: Path) -> None:
 
 
 def schedule_data_cleanup() -> None:
-    """退出后删除本次运行生成的 .data 目录（Windows 下等进程退出再删）。"""
+    """退出后仅删除 PyInstaller 运行时解压临时目录（``.data/pyi-runtime``）。
+
+    ``.data`` 目录中还保存着用户 Cookie（config.json）、导出的 ICS、日志和
+    浏览器 profile，这些是 README 明确承诺会保留的数据，绝不能随程序退出删除。
+    这里只清理每次启动都会重新解压的运行时临时目录，避免它不断累积。
+    Windows 下等进程退出再删，避免占用文件导致删除失败。
+    """
     if os.environ.get("JWXT_KEEP_DATA"):
         return
     if os.environ.get("JWXT_DATA_DIR"):
         return  # 测试/开发显式指定的目录不动
-    target = _data_dir_path()
+    # 仅清理运行时解压目录，绝不触碰 .data 根目录本身。
+    target = _data_dir_path() / "pyi-runtime"
     if not target.exists():
         return
     if os.name != "nt":
