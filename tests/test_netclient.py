@@ -217,7 +217,7 @@ class WeekFetchTest(unittest.TestCase):
         self.assertEqual(kb_call["url"], KB_URL)
         kwargs = kb_call["kwargs"]
         self.assertEqual(kwargs["params"], {"rq": "2026-11-04", "sjmsValue": SJMS})
-        self.assertIs(kwargs["verify"], False, "老式 VPN 必须 verify=False")
+        self.assertIs(kwargs["verify"], True, "默认应校验教务系统 TLS 证书")
         self.assertEqual(kwargs["timeout"], 25.0)
         self.assertIs(kwargs["allow_redirects"], True)
 

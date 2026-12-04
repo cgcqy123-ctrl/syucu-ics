@@ -3,7 +3,9 @@
 封装「网瑞达 WebVPN + 正方 jsxsd」首页/本周课表两个 GET 请求，并把页面内容
 转交给 :mod:`jwxt_ics.timetable` 解析。协议事实见 SPEC §3：
 
-* 所有请求 ``verify=False``（老式 VPN 证书链不完整），并关闭 urllib3 警告；
+* 校验教务系统 TLS 证书（默认开启；学校 VPN 已使用受信 CA 签发的证书）。
+  仅当用户显式设置 ``JWXT_INSECURE_TLS=1`` 时才降级为 ``verify=False``，
+  此时会发出明确警告，且不再全局静默 urllib3 告警；
 * 响应统一按 UTF-8 解码（``errors="replace"``）；
 * Cookie 失效时 VPN 会 302 到 ``/login``，跟随重定向后按 SPEC §3.3 规则判 ``AuthError``；
 * 任何日志/异常信息都不得包含完整 Cookie。
@@ -15,6 +17,7 @@ from __future__ import annotations
 
 import html as _html
 import re
+import warnings
 from dataclasses import dataclass
 from datetime import date
 from typing import Any
@@ -37,8 +40,8 @@ __all__ = [
     "NotInSemesterError",
 ]
 
-#: 关闭自签名证书/不安全请求的 urllib3 警告（避免污染控制台输出）。
-urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+#: TLS 校验降级开关（``JWXT_INSECURE_TLS=1``）仅在用户显式设置时启用。
+#: 不再全局调用 disable_warnings：降级时必须让风险可见。
 
 #: 桌面版 Chrome UA（SPEC §3 建议值；部分老系统会按 UA 返回不同页面）。
 DEFAULT_USER_AGENT = (
@@ -113,6 +116,8 @@ class JwxtClient:
     :param sjms_value: 时间模式值；不传则从首页 ``#sjms`` 提取，失败用默认常量。
     :param timeout: 单次请求超时（秒）。
     :param session: 可选的 ``requests.Session``（或同接口假对象），便于单测注入。
+    :param verify: 是否校验 TLS 证书；默认读取 ``config.tls_verify_enabled()``，
+        显式传入可覆盖（用于测试或特殊环境）。
     """
 
     def __init__(
@@ -122,10 +127,21 @@ class JwxtClient:
         sjms_value: str | None = None,
         timeout: float = 25.0,
         session: requests.Session | None = None,
+        verify: bool | None = None,
     ) -> None:
         self.cookie = _normalize_cookie_or_empty(cookie)
         self.base_url = ((base_url or config.DEFAULT_BASE_URL) or "").rstrip("/")
         self.timeout = float(timeout)
+        self.verify = config.tls_verify_enabled() if verify is None else bool(verify)
+        if not self.verify:
+            # 降级是用户主动 opt-in，必须显式可见，不再静默。
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+            warnings.warn(
+                "JWXT_INSECURE_TLS 已启用：正在跳过教务系统 TLS 证书校验，"
+                "凭据可能在中间人攻击下泄漏。请尽快恢复默认校验。",
+                RuntimeWarning,
+                stacklevel=2,
+            )
         self._sjms_value = (sjms_value or "").strip() or None
         self._home_html: str | None = None
         self._closed = False
@@ -231,7 +247,7 @@ class JwxtClient:
                 url,
                 params=params,
                 timeout=self.timeout,
-                verify=False,
+                verify=self.verify,
                 allow_redirects=True,
             )
         except requests.RequestException as exc:
