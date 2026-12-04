@@ -701,6 +701,7 @@ class AppHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query, keep_blank_values=True)
         self._status_sent = 0
         try:
+            self._check_local_request(method)
             if method == "GET":
                 self._route_get(path, query)
             elif method == "POST":
@@ -737,6 +738,48 @@ class AppHandler(BaseHTTPRequestHandler):
                 getattr(self, "_status_sent", 0),
                 elapsed_ms,
             )
+
+    def _check_local_request(self, method: str) -> None:
+        """拒绝来自外部页面/主机的请求（DNS rebinding 与跨站 CSRF 防护）。
+
+        服务只绑定 127.0.0.1，但恶意网页仍可通过跨域请求或 DNS rebinding
+        在用户无感知的情况下调用本地 API（写 Cookie、触发导出、关闭程序）。
+        - Host 必须为本机地址与实际监听端口，挡住 DNS rebinding；
+        - POST 若带 Origin，必须与本机同源；并要求 Content-Type 为 JSON，
+          使攻击者无法用表单/图片等简单请求伪造写操作。
+        """
+        try:
+            actual_port = int(self.server.server_address[1])
+        except (AttributeError, IndexError, TypeError, ValueError):  # pragma: no cover
+            actual_port = DEFAULT_PORT
+        host_header = (self.headers.get("Host") or "").strip().lower()
+        allowed_hosts = {
+            f"127.0.0.1:{actual_port}",
+            f"localhost:{actual_port}",
+        }
+        if host_header and host_header not in allowed_hosts:
+            raise ApiError(403, "FORBIDDEN_HOST", "拒绝访问：请求主机不被允许")
+
+        if method == "POST":
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin:
+                allowed_origins = {
+                    f"http://127.0.0.1:{actual_port}",
+                    f"http://localhost:{actual_port}",
+                }
+                if origin.rstrip("/") not in allowed_origins:
+                    raise ApiError(403, "FORBIDDEN_ORIGIN", "拒绝访问：跨站请求不被允许")
+            ctype = (self.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            try:
+                content_length = int(self.headers.get("Content-Length") or "0")
+            except ValueError:  # pragma: no cover - 畸形请求头
+                content_length = 0
+            # 有请求体时必须声明 JSON；无请求体的 POST（如 /api/qr/cancel）放行。
+            # 跨站表单 POST 会带 application/x-www-form-urlencoded，仍被拒绝。
+            if content_length > 0 and ctype != "application/json":
+                raise ApiError(
+                    415, "UNSUPPORTED_MEDIA_TYPE", "请求必须使用 application/json"
+                )
 
     def _route_get(self, path: str, query: dict[str, list[str]]) -> None:
         if path in ("/", "/index.html"):

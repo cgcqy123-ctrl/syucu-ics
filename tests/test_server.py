@@ -327,6 +327,7 @@ class ServerAPITests(unittest.TestCase):
         data: bytes | None = None
         if raw_body is not None:
             data = raw_body
+            request_headers.setdefault("Content-Type", "application/json")
         elif body is not None:
             data = json.dumps(body, ensure_ascii=False).encode("utf-8")
             request_headers.setdefault("Content-Type", "application/json")
@@ -361,6 +362,37 @@ class ServerAPITests(unittest.TestCase):
         assert payload["ok"] is False
         assert payload["error"] == code, payload
         assert isinstance(payload["message"], str) and payload["message"]
+
+    # ------------------------------------------------------- 本地请求安全校验
+    def test_foreign_host_rejected(self) -> None:
+        """DNS rebinding：伪造 Host 为非本机地址应被 403 拒绝。"""
+        status, _headers, payload = self.http_json(
+            "/api/status", headers={"Host": "evil.example.com"}
+        )
+        self.assertEqual(status, 403)
+        self.assert_error(payload, "FORBIDDEN_HOST")
+
+    def test_cross_site_origin_rejected(self) -> None:
+        """跨站 POST：伪造外部 Origin 应被 403 拒绝。"""
+        status, _headers, payload = self.http_json(
+            "/api/cookie",
+            method="POST",
+            body={"cookie": "x=1"},
+            headers={"Origin": "https://evil.example.com"},
+        )
+        self.assertEqual(status, 403)
+        self.assert_error(payload, "FORBIDDEN_ORIGIN")
+
+    def test_form_content_type_post_rejected(self) -> None:
+        """跨站表单 POST：application/x-www-form-urlencoded 应被 415 拒绝。"""
+        status, _headers, payload = self.http_json(
+            "/api/cookie",
+            method="POST",
+            raw_body=b"cookie=x%3D1",
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+        )
+        self.assertEqual(status, 415)
+        self.assert_error(payload, "UNSUPPORTED_MEDIA_TYPE")
 
     # ------------------------------------------------------------- /api/status
     def test_status_without_cookie(self) -> None:
