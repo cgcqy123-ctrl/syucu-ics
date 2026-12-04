@@ -200,6 +200,16 @@ def save_config(patch: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def tls_verify_enabled() -> bool:
+    """是否校验教务系统 TLS 证书（默认开启）。
+
+    学校 VPN 现已使用受信 CA 签发的证书，默认必须校验。仅当校园网证书
+    环境确实异常时，才可显式设置 ``JWXT_INSECURE_TLS=1`` 临时降级；
+    降级属于用户主动 opt-in，程序会在 CLI 启动提示（见 cli.py）。
+    """
+    return os.environ.get("JWXT_INSECURE_TLS", "").strip() not in ("1", "true", "True", "yes")
+
+
 def normalize_cookie(raw: str) -> str:
     """把各种形态的 Cookie 文本清洗为 ``a=b; c=d`` 形式。
 

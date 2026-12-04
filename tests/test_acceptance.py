@@ -1390,9 +1390,8 @@ class TestNetclientOffline(_ProjectTest):
         self.assertIn("sjmsValue", request_text, "请求应携带 sjmsValue 参数")
         self.assertIn(SJMS_VALUE, request_text)
         self.assertTrue(
-            any(call_kwargs.get("verify") is False for _, call_kwargs in session.calls)
-            or session.verify is False,
-            "请求未关闭 TLS 校验（SPEC 要求 verify=False）",
+            all(call_kwargs.get("verify") is not False for _, call_kwargs in session.calls),
+            "请求不应关闭 TLS 校验（学校 VPN 证书链有效，默认必须校验）",
         )
 
     def test_fetch_week_html_returns_fixture(self) -> None:
