@@ -368,6 +368,107 @@
     }
   }
 
+  // -------------------------------------------------------------- 考试
+  async function loadExams(silent) {
+    const summary = $("exam-summary");
+    if (!silent) {
+      summary.textContent = "加载中…";
+    }
+    try {
+      const data = await requestJson("/api/exams");
+      renderExams(data);
+      return data;
+    } catch (err) {
+      renderExamsEmpty();
+      if (err.status === 401) {
+        $("exam-empty").textContent = err.message || "请先配置 Cookie 后再查看考试安排。";
+      } else {
+        summary.textContent = "";
+        $("exam-empty").textContent = "暂无考试安排：" + (err.message || "获取失败");
+        if (!silent) {
+          showAlert("获取考试安排失败：" + err.message, "error");
+        }
+      }
+      return null;
+    }
+  }
+
+  function renderExamsEmpty() {
+    $("exam-table-wrap").hidden = true;
+    $("exam-empty").hidden = false;
+    $("exam-empty").textContent = "暂无考试安排：请先配置 Cookie，然后点击「刷新考试安排」。";
+    $("exam-summary").textContent = "";
+    $("exam-notes").textContent = "";
+  }
+
+  function appendExamMeta(box, text) {
+    if (!text) {
+      return;
+    }
+    const meta = document.createElement("div");
+    meta.className = "exam-meta";
+    meta.textContent = text;
+    box.appendChild(meta);
+  }
+
+  function buildExamCell(text, metaText, bold) {
+    const td = document.createElement("td");
+    if (text) {
+      if (bold) {
+        const name = document.createElement("div");
+        name.className = "exam-name";
+        name.textContent = text;
+        td.appendChild(name);
+      } else {
+        td.appendChild(document.createTextNode(text));
+      }
+    }
+    appendExamMeta(td, metaText);
+    return td;
+  }
+
+  function renderExams(data) {
+    const exams = data.exams || [];
+    const warnings = data.warnings || [];
+    const typeName = data.exam_type_name || "";
+    $("exam-summary").textContent =
+      (data.semester_name || data.semester || "当前学期") +
+      (typeName ? " · " + typeName : "") +
+      " · 共 " + exams.length + " 场考试";
+    const notes = $("exam-notes");
+    notes.textContent = "";
+
+    if (!exams.length) {
+      $("exam-table-wrap").hidden = true;
+      $("exam-empty").hidden = false;
+      $("exam-empty").textContent = "当前学期暂无考试安排。";
+    } else {
+      $("exam-table-wrap").hidden = false;
+      $("exam-empty").hidden = true;
+      const body = $("exam-body");
+      body.textContent = "";
+      exams.forEach(function (exam) {
+        const tr = document.createElement("tr");
+        const timeText = (exam.date || "") + " " + (exam.weekday || "") + " " +
+          (exam.start || "") + "-" + (exam.end || "");
+        tr.appendChild(buildExamCell(timeText, exam.session, false));
+        tr.appendChild(buildExamCell(exam.course_name || "（未命名课程）", exam.course_code, true));
+        tr.appendChild(buildExamCell(exam.location || "—", exam.exam_campus || exam.campus, false));
+        tr.appendChild(buildExamCell(exam.seat_no || "—", "", false));
+        tr.appendChild(buildExamCell(exam.ticket_no || "—", "", false));
+        tr.appendChild(buildExamCell(exam.teacher || "—", "", false));
+        tr.appendChild(buildExamCell(exam.note || "—", "", false));
+        body.appendChild(tr);
+      });
+    }
+
+    warnings.forEach(function (text) {
+      const item = document.createElement("li");
+      item.textContent = "提示：" + text;
+      notes.appendChild(item);
+    });
+  }
+
   // -------------------------------------------------------------- 导出
   function parseFilename(disposition) {
     if (!disposition) {
@@ -385,11 +486,7 @@
     return match ? match[1] : "kebiao.ics";
   }
 
-  async function exportIcs(future) {
-    const dateText = selectedDate || todayString();
-    const url = "/api/export.ics?date=" + encodeURIComponent(dateText) +
-      "&future=" + encodeURIComponent(future);
-    const button = future > 0 ? $("btn-export-future") : $("btn-export-week");
+  async function downloadIcsFile(url, button) {
     try {
       setBusy(button, true, "正在生成…");
       const response = await fetch(url);
@@ -424,6 +521,21 @@
     } finally {
       setBusy(button, false);
     }
+  }
+
+  async function exportIcs(future) {
+    const dateText = selectedDate || todayString();
+    let url = "/api/export.ics?date=" + encodeURIComponent(dateText) +
+      "&future=" + encodeURIComponent(future);
+    if ($("include-exams").checked) {
+      url += "&exams=1";
+    }
+    const button = future > 0 ? $("btn-export-future") : $("btn-export-week");
+    await downloadIcsFile(url, button);
+  }
+
+  async function exportExams() {
+    await downloadIcsFile("/api/exams.ics", $("btn-export-exams"));
   }
 
   // -------------------------------------------------------------- 扫码
@@ -492,6 +604,7 @@
       }
       await loadStatus();
       await loadTimetable(selectedDate);
+      await loadExams(true);
     } catch (err) {
       // 未登录/未完成登录时保持登录窗口与面板，用户可完成登录后再次点击
       showAlert("获取 Cookie 失败：" + err.message, "error");
@@ -553,6 +666,7 @@
       showAlert("登录成功，已获取 Cookie！", "success");
       loadStatus();
       loadTimetable(selectedDate);
+      loadExams(true);
       setTimeout(function () {
         openQrPanel(false);
       }, 1800);
@@ -619,6 +733,7 @@
       showAlert(hint, "success");
       await loadStatus();
       await loadTimetable(selectedDate);
+      await loadExams(true);
     } catch (err) {
       showAlert("Cookie 保存失败：" + err.message, "error");
     } finally {
@@ -646,6 +761,8 @@
     $("btn-qr-capture").addEventListener("click", captureQrCookie);
     $("btn-qr-cancel").addEventListener("click", cancelQr);
     $("btn-save-cookie").addEventListener("click", saveCookie);
+    $("btn-exam-refresh").addEventListener("click", function () { loadExams(false); });
+    $("btn-export-exams").addEventListener("click", exportExams);
 
     $("date-input").addEventListener("change", function (event) {
       const value = event.target.value;
@@ -698,6 +815,7 @@
     loadStatus();
     loadUpdate();
     loadTimetable(selectedDate);
+    loadExams(true);
     // 启动时后台自动检查更新（不自动下载），失败不影响使用
     requestJson("/api/update/check", { method: "POST", body: JSON.stringify({}), headers: { "Content-Type": "application/json" } }).then(renderUpdate).catch(function () {});
     // 轻微的定期刷新，让 Cookie 状态卡保持最新（页面不可见时暂停）

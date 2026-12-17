@@ -9,6 +9,7 @@
 - ✅ Windows 原生窗口界面（wxPython + WebView2），无需打开系统浏览器，Cookie 只存本机
 - ✅ **扫码获取 Cookie**：exe 内置 Chromium 内核，进入今日校园扫码后打开【教务系统】，用学号/账号密码登录，进入主页后手动点击获取 Cookie
 - ✅ 也可手动粘贴 Cookie；支持命令行导出、批量导出未来 N 周
+- ✅ **考试安排导出**：查询教务系统「考试安排查询」，考试可单独导出 ICS，也可与周课表合并导出
 - ✅ 生成的 ICS 默认带 **课前 15 分钟提醒**（VALARM），手机日历导入后不用再逐个设置
 - ✅ 纯 Python 标准库 + requests/lxml/websockets/wxPython，无云端服务、无第三方日历库
 
@@ -110,7 +111,9 @@ Cookie 有效期由学校 VPN 决定（通常数小时到数天）。失效后�
 | 扫码登录 | 显示登录窗口实时截图；登录完成后需点「获取 Cookie」手动读取保存 |
 | 手动粘贴 | 粘贴 Cookie 并立即校验 |
 | 课表预览 | 选择日期（自动定位所在周），显示本周 7 天课程、节次、时间、地点 |
+| 考试安排 | 查询当前学期考试（考试时间、课程、考场、座位号、准考证号、授课教师、备注），可单独下载考试 ICS |
 | 下载 | 「下载本周 ICS」；「下载未来 N 周」按周逐周抓取真实课表（默认本周+3 周） |
+| 合并导出 | 勾选「同时包含考试安排」后，周课表与当前学期的考试事件写入同一个 `.ics` |
 
 ## 5. 命令行用法
 
@@ -122,6 +125,8 @@ python -m jwxt_ics serve [--port 8765] [--no-browser]
 python -m jwxt_ics login [--timeout 300]    :: 打开登录窗口，登录后按回车手动获取并保存 Cookie
 python -m jwxt_ics check                    :: 检查 Cookie，打印学生信息与本周课程
 python -m jwxt_ics export [--date 2026-11-04] [--future 3] [--out 课表.ics] [--cookie "..."]
+python -m jwxt_ics export --exams           :: 周课表 + 考试安排合并导出
+python -m jwxt_ics exams [--semester 2026-2027-1] [--type 3] [--out 考试.ics]
 ```
 
 exe 运行（参数完全相同）：
@@ -130,10 +135,21 @@ exe 运行（参数完全相同）：
 syucu-ics.exe                                 :: 双击等同此命令：启动服务并打开应用窗口
 syucu-ics.exe check
 syucu-ics.exe export --future 3 --out 课表.ics
+syucu-ics.exe exams --out 考试安排.ics
 ```
 
 `export` 默认导出目标日期所在周的 ICS；`--future N` 额外导出未来 N 周（逐周抓取真实课表）。
 默认输出到 `.data/exports/`。
+
+### 考试安排
+
+网页「考试安排」区域会调用教务系统「考试安排查询」，显示当前学期的考试安排，并支持：
+
+- 点击「下载考试 ICS」单独导出考试日历；
+- 在「导出日历」勾选「同时包含考试安排」，把当前学期考试与本周 / 未来 N 周课表写入同一个 `.ics`；
+- 命令行 `exams` 只导出考试；`export --exams` 合并导出（`--type 3` 表示只查期末，默认全部）。
+
+考试事件标题为 `【考试】课程名`，地点为考场，详情包含学期、课程编号、授课教师、考试场次、座位号、准考证号和备注；默认同样带 15 分钟提醒。
 
 ## 6. 把 ICS 导入日历
 
@@ -172,6 +188,7 @@ syucu-ics/
 │  ├─ config.py              # 配置与 Cookie 文本处理（含 exe 模式数据目录）
 │  ├─ netclient.py           # 教务系统网络客户端
 │  ├─ timetable.py           # 课表 HTML 解析
+│  ├─ exam.py                # 考试安排解析与考试 ICS 事件
 │  ├─ ics.py                 # ICS 生成
 │  ├─ cdp.py                 # Chromium DevTools Protocol 客户端
 │  ├─ qrlogin.py             # 扫码登录会话
@@ -234,10 +251,12 @@ python -m PyInstaller --noconfirm --clean syucu-ics.spec
 6. **「当前日期不在教学周历内」**：今天不是教学周（假期/开学前），页面可用日期选择器选一个教学周内日期试导出。
 7. **没有导出任何课程**：该周可能没有课（考试周/假期），或课表尚未发布。
 8. **端口被占用**：默认从 8765 起自动尝试后续端口，以启动日志打印的地址为准（同机可同时跑多个实例，端口自动 +1）。
-9. **ICS 导入后没有提醒**：本工具默认不加 VALARM 提醒，可在日历 App 里统一设置。
+9. **ICS 导入后没有提醒**：本工具默认已生成课前 15 分钟提醒（VALARM）；若日历 App 忽略了提醒，可在 App 里检查通知权限或统一设置。
 10. **双击 exe 提示「Windows 已保护你的电脑」**：点「更多信息 → 仍要运行」；这是未签名程序的常规提示。
 11. **exe 找不到 `.data`/Cookie 丢了**：`.data` 在 exe 同目录；若 exe 放在 Program Files 等不可写目录，
     数据会存到 `%LOCALAPPDATA%\syucu-ics\.data`。复制 exe 时把 `.data` 一起复制即可保留 Cookie。
+12. **应用窗口打开但内容空白**：新版把 WebView2 用户数据放在 `.data/webview-profile`，并在加载超时后自动回退到内置 Chromium 窗口；
+    若仍为空白，可删除 `.data/webview-profile` 后重启，旧版本残留的 `%LOCALAPPDATA%\syucu-ics\EBWebView` 已不再使用、可以删除。
 
 ## 12. 测试
 

@@ -78,6 +78,35 @@ def _icon_path() -> Path | None:
     return target if target.is_file() else None
 
 
+def _configure_webview_user_data() -> None:
+    """把 WebView2 用户数据放到程序数据目录，避免默认 AppData 缓存目录不可用。
+
+    默认的 ``%LOCALAPPDATA%\\syucu-ics\\EBWebView`` 在某些机器上会残留锁或
+    无法创建，导致 wx 的 WebView2 控件静默变成空白窗口；显式指定到
+    ``.data/webview-profile``（退出时随数据目录清理）更可靠。
+    """
+    if os.environ.get("WEBVIEW2_USER_DATA_FOLDER"):
+        return
+    try:
+        from .config import data_dir
+
+        folder = data_dir() / "webview-profile"
+        folder.mkdir(parents=True, exist_ok=True)
+    except Exception:  # pragma: no cover - 数据目录不可用时交给 WebView2 默认值
+        return
+    os.environ["WEBVIEW2_USER_DATA_FOLDER"] = str(folder)
+
+
+def _log_webview_error(message: str) -> None:
+    """把 WebView2 错误写入日志/控制台（窗口模式下 stderr 可能为 None）。"""
+    try:
+        stream = sys.stderr or sys.stdout
+        if stream is not None:
+            print(message, file=stream, flush=True)
+    except Exception:
+        pass
+
+
 class _WindowApp:
     """用 wx.App 承载一个带 WebView2 的窗口。"""
 
@@ -90,6 +119,10 @@ class _WindowApp:
         self.url = url
         self.frame = None
         self.web = None
+        self.loaded = False
+        self.failed = False
+        self.error_message = ""
+        self._load_timer = None
 
     def run(self) -> int:
         wx = self._wx
@@ -106,17 +139,59 @@ class _WindowApp:
                     frame.SetIcon(wx.Icon(str(icon)))
                 backend = html2.WebViewBackendEdge
                 web = html2.WebView.New(frame, backend=backend)
+                sizer = wx.BoxSizer(wx.VERTICAL)
+                sizer.Add(web, 1, wx.EXPAND)
+                frame.SetSizer(sizer)
+                frame.Layout()
                 web.Bind(html2.EVT_WEBVIEW_NEWWINDOW, owner._on_new_window)
                 web.Bind(html2.EVT_WEBVIEW_NAVIGATING, owner._on_navigating)
+                web.Bind(html2.EVT_WEBVIEW_LOADED, owner._on_loaded)
+                web.Bind(html2.EVT_WEBVIEW_ERROR, owner._on_error)
                 web.LoadURL(url)
                 owner.frame = frame
                 owner.web = web
                 frame.Show()
+                owner._load_timer = wx.CallLater(8000, owner._on_load_timeout)
                 return True
 
         app = App(False)
         app.MainLoop()
         return 0
+
+    def _cancel_load_timer(self) -> None:
+        if self._load_timer is not None:
+            try:
+                self._load_timer.Stop()
+            except Exception:
+                pass
+            self._load_timer = None
+
+    def _on_loaded(self, event: object) -> None:
+        """页面加载完成：取消空白窗口兜底计时。"""
+        del event
+        self.loaded = True
+        self._cancel_load_timer()
+
+    def _on_error(self, event: object) -> None:
+        """记录 WebView2 加载错误，等待超时兜底切换到 Chromium 窗口。"""
+        message = _event_string(event)
+        self.error_message = message
+        _log_webview_error(f"[webview] 页面加载出错：{message}")
+
+    def _on_load_timeout(self) -> None:
+        """WebView2 初始化/加载超时：关闭空白窗口，外层回退到 Chromium。"""
+        self._load_timer = None
+        if self.loaded:
+            return
+        self.failed = True
+        _log_webview_error(
+            f"[webview] WebView2 加载超时，回退到内置 Chromium 窗口：{self.error_message or '无错误信息'}"
+        )
+        if self.frame is not None:
+            try:
+                self.frame.Close()
+            except Exception:
+                pass
 
     def _on_new_window(self, event: object) -> None:
         target = _event_url(event)
@@ -148,11 +223,30 @@ def _event_url(event: object) -> str:
     return ""
 
 
+def _event_string(event: object) -> str:
+    getter = getattr(event, "GetString", None)
+    if callable(getter):
+        try:
+            return str(getter() or "")
+        except Exception:
+            pass
+    return ""
+
+
 def open_desktop_window(url: str) -> None:
     """打开原生窗口并阻塞至窗口关闭。"""
+    _configure_webview_user_data()
     if not is_desktop_available():
         if _open_chromium_app(url):
             return
         raise RuntimeError("当前环境不支持 WebView2 原生窗口（需要 wxPython 与 WebView2 运行时）")
 
-    _WindowApp(url).run()
+    window = _WindowApp(url)
+    window.run()
+    if window.failed:
+        if _open_chromium_app(url):
+            return
+        raise RuntimeError(
+            "WebView2 页面加载失败"
+            + (f"：{window.error_message}" if window.error_message else "（加载超时）")
+        )

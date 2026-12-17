@@ -9,6 +9,16 @@
 > 网页在等待登录阶段显示「获取 Cookie」按钮；CLI `login` 改为登录后按回车手动获取；
 > 并增强 AuthError 识别（VPN 会话失效时网关返回的教务系统自身登录页）。
 
+> **变更记录 2026-12-17（用户需求）**：新增考试安排（教务系统「考试安排查询」
+> `/jsxsd/xsks/xsksap_query` → POST `/jsxsd/xsks/xsksap_list`）解析与 ICS 导出。
+> 对应：`jwxt_ics/exam.py`、`JwxtClient.fetch_exam_schedule()`；
+> `GET /api/exams`、`GET /api/exams.ics`、`GET /api/export.ics?...&exams=1`；
+> 网页新增「考试安排」区域与「同时包含考试安排」勾选；CLI 新增 `exams` 与 `export --exams`。
+
+> **变更记录 2026-12-17（修复）**：exe 原生窗口空白——`desktop.py` 把
+> `WEBVIEW2_USER_DATA_FOLDER` 显式设为 `.data/webview-profile`（退出随数据目录清理），
+> 并在 WebView2 加载超时/出错时回退到内置 Chromium 窗口；新增 `tests/test_desktop.py`。
+
 ## 1. 目标
 
 做一个 Windows 本地小工具，把「沈阳城市建设学院 教务系统（网瑞达 WebVPN + 正方 jsxsd）」首页的**本周课表**抓下来，生成标准 `.ics` 文件，可导入手机/电脑日历。

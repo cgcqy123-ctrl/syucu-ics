@@ -84,6 +84,7 @@ class IcsEvent:
     dtstart: datetime
     dtend: datetime
     reminder_minutes: int = 0
+    alarm_description: str = ""
 
 
 def events_from_timetable(tt: WeekTimetable, *, reminder_minutes: int = 0) -> list[IcsEvent]:
@@ -312,7 +313,7 @@ def _event_lines(event: IcsEvent, *, dtstamp: str, reminder_minutes: int) -> lis
                 "BEGIN:VALARM",
                 "ACTION:DISPLAY",
                 f"TRIGGER:-PT{reminder_minutes}M",
-                f"DESCRIPTION:{_escape_text(VALARM_DESCRIPTION)}",
+                f"DESCRIPTION:{_escape_text(event.alarm_description or VALARM_DESCRIPTION)}",
                 "END:VALARM",
             ]
         )

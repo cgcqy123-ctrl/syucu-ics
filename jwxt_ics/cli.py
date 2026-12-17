@@ -4,6 +4,8 @@
     python -m jwxt_ics                     # 启动 Windows 原生窗口（源码运行）
     python -m jwxt_ics serve [--port 8765] [--no-browser] [--browser]
     python -m jwxt_ics export [--date YYYY-MM-DD] [--future N] [--out FILE] [--cookie "..."]
+    python -m jwxt_ics export --exams       # 周课表与考试安排合并导出
+    python -m jwxt_ics exams [--semester ...]  # 仅导出考试安排 ICS
     python -m jwxt_ics login [--timeout 300]
     python -m jwxt_ics check
 """
@@ -35,6 +37,7 @@ from .config import (
     schedule_data_cleanup,
 )
 from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable, write_ics
+from .exam import events_from_exams
 from .netclient import AuthError, JwxtClient, NetworkError, NotInSemesterError
 from .timetable import WeekTimetable, monday_of
 from .updater import UpdateError, check_update, current_version, download_update, apply_update
@@ -62,6 +65,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_export.add_argument("--future", type=int, default=0, help="额外导出未来 N 周（默认 0，仅本周）")
     p_export.add_argument("--out", default=None, help="输出 ics 路径")
     p_export.add_argument("--cookie", default=None, help="临时指定 cookie（不写入配置文件）")
+    p_export.add_argument("--exams", action="store_true", help="同时导出当前学期考试安排")
+
+    p_exams = sub.add_parser("exams", help="查询考试安排并导出 ICS")
+    p_exams.add_argument("--semester", default=None, help="学年学期（如 2026-2027-1），默认当前学期")
+    p_exams.add_argument(
+        "--type", dest="exam_type", default="", help="考试类型：1=期初 2=期中 3=期末，默认全部"
+    )
+    p_exams.add_argument("--out", default=None, help="输出 ics 路径")
+    p_exams.add_argument("--cookie", default=None, help="临时指定 cookie（不写入配置文件）")
 
     p_login = sub.add_parser("login", help="打开登录窗口，登录后按回车手动获取并保存 cookie")
     p_login.add_argument("--timeout", type=float, default=300.0, help="等待登录窗口就绪的超时秒数（默认 300）")
@@ -293,6 +305,7 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     weeks: list[WeekTimetable] = []
     warnings: list[str] = []
+    exam_schedule = None
     try:
         for index in range(args.future + 1):
             rq = monday + timedelta(days=7 * index)
@@ -303,6 +316,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
                     raise
                 warnings.append(f"第 {index + 1} 周跳过：{exc}")
                 break
+        if args.exams:
+            exam_schedule = client.fetch_exam_schedule()
     except AuthError as exc:
         _print_error(f"Cookie 已失效，请重新获取：{exc}")
         return 1
@@ -319,6 +334,8 @@ def _cmd_export(args: argparse.Namespace) -> int:
     events = []
     for timetable in weeks:
         events.extend(events_from_timetable(timetable, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+    if exam_schedule is not None:
+        events.extend(events_from_exams(exam_schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES))
     if not events:
         _print_error("本周没有可导出的课程（可能为假期或课表为空）。")
         return 1
@@ -330,6 +347,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
         first = weeks[0]
         calendar_name = f"课表 第{first.week_no}周 ({first.monday}~{first.sunday})"
         file_name = f"课表_第{first.week_no}周_{first.monday}.ics"
+
+    if exam_schedule is not None and exam_schedule.exams:
+        calendar_name += " + 考试安排"
+        if file_name.endswith(".ics"):
+            file_name = file_name[:-4] + "_含考试.ics"
 
     out_path = Path(args.out) if args.out else data_dir() / "exports" / file_name
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -345,8 +367,67 @@ def _cmd_export(args: argparse.Namespace) -> int:
     print(f"[OK] 已生成：{written}")
     print(f"     周次：第{first_week.week_no}周 / 共{first_week.total_weeks}周（{first_week.monday} ~ {first_week.sunday}）")
     print(f"     课程条数：{len(events)} 个日程事件（覆盖 {len(weeks)} 周）")
+    if exam_schedule is not None:
+        print(f"     考试安排：{len(exam_schedule.exams)} 场")
     return 0
 
+
+def _cmd_exams(args: argparse.Namespace) -> int:
+    """查询考试安排并导出独立 ICS。"""
+    config = load_config()
+    cookie = args.cookie or config.get("cookie") or ""
+    if not cookie:
+        _print_error("尚未配置 Cookie。请先运行 `python -m jwxt_ics login` 扫码获取，或手动粘贴到网页界面。")
+        return 1
+    try:
+        cookie = normalize_cookie(cookie)
+    except ValueError as exc:
+        _print_error(str(exc))
+        return 1
+    client = _make_client(cookie, base_url=config.get("base_url"), sjms=config.get("sjms_value"))
+    try:
+        schedule = client.fetch_exam_schedule(
+            semester=args.semester or None, exam_type=args.exam_type or None
+        )
+    except AuthError as exc:
+        _print_error(f"Cookie 已失效，请重新获取：{exc}")
+        return 1
+    except NetworkError as exc:
+        _print_error(f"获取考试安排失败：{exc}")
+        return 1
+    except Exception as exc:  # noqa: BLE001 - 兜底提示
+        _print_error(f"获取考试安排失败：{exc}")
+        return 1
+
+    events = events_from_exams(schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES)
+    if not events:
+        _print_error("当前学期没有可导出的考试安排。")
+        return 1
+    for warning in schedule.warnings:
+        print(f"[警告] {warning}")
+    semester_label = schedule.semester_name or schedule.semester or "当前学期"
+    calendar_name = f"考试安排 {semester_label}"
+    if schedule.exam_type_name:
+        calendar_name += f" {schedule.exam_type_name}"
+    file_name = f"考试安排_{schedule.semester or 'current'}"
+    if schedule.exam_type:
+        file_name += f"_{schedule.exam_type_name or schedule.exam_type}"
+    file_name += ".ics"
+    out_path = Path(args.out) if args.out else data_dir() / "exports" / file_name
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        written = write_ics(out_path, events, calendar_name)
+    except Exception as exc:  # noqa: BLE001
+        _print_error(f"写入 ICS 失败：{exc}")
+        return 1
+    print(f"[OK] 已生成：{written}")
+    print(f"     学期：{semester_label}")
+    print(f"     考试场次：{len(events)} 场")
+    for exam in sorted(schedule.exams, key=lambda item: (item.exam_date, item.start, item.name)):
+        print(
+            f"  {exam.exam_date} {exam.start:%H:%M}-{exam.end:%H:%M}  {exam.name}  @{exam.location}"
+        )
+    return 0
 
 def _cmd_update(args: argparse.Namespace) -> int:
     print(f"当前版本：{current_version()}")
@@ -386,6 +467,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_login(args)
         if args.command == "check":
             return _cmd_check(args)
+        if args.command == "exams":
+            return _cmd_exams(args)
         if args.command == "update":
             return _cmd_update(args)
     except KeyboardInterrupt:

@@ -97,9 +97,41 @@
       <ul id="tt-notes" class="notes"></ul>
     </section>
 
+    <section class="card" id="exam-section">
+      <h2><span class="step">3</span>考试安排</h2>
+      <p class="hint">从教务系统「考试安排查询」获取当前学期的考试安排。可以单独下载考试 ICS，也可以在下方的周课表导出中勾选「同时包含考试安排」一起导出。</p>
+      <div class="toolbar">
+        <button id="btn-exam-refresh" class="btn btn-ghost btn-sm" type="button">刷新考试安排</button>
+        <button id="btn-export-exams" class="btn btn-primary btn-sm" type="button">下载考试 ICS</button>
+        <span id="exam-summary" class="tt-summary"></span>
+      </div>
+      <div class="table-wrap" id="exam-table-wrap">
+        <table id="exam-table">
+          <thead>
+            <tr>
+              <th>考试时间</th>
+              <th>课程</th>
+              <th>考场</th>
+              <th>座位号</th>
+              <th>准考证号</th>
+              <th>授课教师</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="exam-body"></tbody>
+        </table>
+      </div>
+      <p id="exam-empty" class="empty" hidden>暂无考试安排：请先配置 Cookie，然后点击「刷新考试安排」。</p>
+      <ul id="exam-notes" class="notes"></ul>
+    </section>
+
     <section class="card" id="export-section">
-      <h2><span class="step">3</span>导出日历</h2>
+      <h2><span class="step">4</span>导出日历</h2>
       <p class="hint">导出的 <code>.ics</code> 文件可直接导入手机 / 电脑日历（支持 Google 日历、Outlook、Apple 日历等）。</p>
+      <label class="check-label" for="include-exams">
+        <input type="checkbox" id="include-exams">
+        同时包含考试安排（把当前学期考试一起写入同一个 .ics）
+      </label>
       <div class="row export-row">
         <button id="btn-export-week" class="btn btn-primary" type="button">下载本周 ICS</button>
       </div>

@@ -10,7 +10,10 @@
   扫码登录后**不会自动获取 Cookie**，必须由用户在网页上点击「获取 Cookie」，
   触发 ``POST /api/qr/capture`` 手动读取并校验保存。
 - ``GET /api/timetable?date=YYYY-MM-DD``：目标日期所在教学周的课表
-- ``GET /api/export.ics?date=YYYY-MM-DD&future=N``：下载 ICS 日历文件
+- ``GET /api/exams?semester=&type=``：当前/指定学期的考试安排
+- ``GET /api/exams.ics``：仅下载考试安排 ICS
+- ``GET /api/export.ics?date=YYYY-MM-DD&future=N&exams=1``：下载 ICS 日历文件
+  （``exams=1`` 时把当前学期考试安排一并写入同一个 ICS）
 
 统一 JSON 错误格式 ``{"ok": false, "error": "<CODE>", "message": "<中文提示>"}``；
 Cookie 失效返回 401，参数错误返回 400，其他返回 500。服务日志写
@@ -22,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import socket
 import sys
 import threading
@@ -35,6 +39,7 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import config
+from .exam import EXAM_TYPE_NAMES, ExamSchedule, events_from_exams
 from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable
 from .netclient import (
     AuthError,
@@ -44,7 +49,7 @@ from .netclient import (
 )
 from .qrlogin import QrLoginSession
 from .timetable import NotInSemesterError as ParseNotInSemesterError
-from .timetable import WeekTimetable, monday_of
+from .timetable import DAY_LABELS, WeekTimetable, monday_of
 from .updater import RELEASE_PAGE, UpdateManager
 
 __all__ = ["STATE", "UPDATE_MANAGER", "AppState", "serve", "DEFAULT_PORT", "HOST"]
@@ -491,6 +496,68 @@ def _export_filename(weeks: list[WeekTimetable]) -> str:
     return f"课表_第{first.week_no}-{last.week_no}周_{first.monday.isoformat()}.ics"
 
 
+def _exam_payload(schedule: ExamSchedule) -> dict[str, Any]:
+    """把 :class:`ExamSchedule` 转成 ``/api/exams`` 的 JSON 结构。"""
+    exams: list[dict[str, Any]] = []
+    ordered = sorted(schedule.exams, key=lambda item: (item.exam_date, item.start, item.name))
+    for exam in ordered:
+        exams.append(
+            {
+                "course_code": exam.course_code,
+                "course_name": exam.name,
+                "teacher": exam.teacher,
+                "date": exam.exam_date.isoformat(),
+                "weekday": DAY_LABELS[exam.exam_date.isoweekday()],
+                "start": exam.start.strftime("%H:%M"),
+                "end": exam.end.strftime("%H:%M"),
+                "location": exam.location,
+                "campus": exam.campus,
+                "exam_campus": exam.exam_campus,
+                "session": exam.session,
+                "seat_no": exam.seat_no,
+                "ticket_no": exam.ticket_no,
+                "note": exam.note,
+            }
+        )
+    return {
+        "ok": True,
+        "semester": schedule.semester,
+        "semester_name": schedule.semester_name,
+        "exam_type": schedule.exam_type,
+        "exam_type_name": schedule.exam_type_name,
+        "exams": exams,
+        "warnings": list(schedule.warnings),
+    }
+
+
+def _exam_calendar_name(schedule: ExamSchedule) -> str:
+    """考试 ICS 的日历名称。"""
+    semester = schedule.semester_name or schedule.semester or "当前学期"
+    name = f"考试安排 {semester}"
+    if schedule.exam_type_name:
+        name += f" {schedule.exam_type_name}"
+    return name
+
+
+def _exam_export_filename(schedule: ExamSchedule) -> str:
+    """考试 ICS 的下载文件名。"""
+    stem = schedule.semester or "current"
+    if schedule.exam_type:
+        stem += f"_{schedule.exam_type_name or schedule.exam_type}"
+    return f"考试安排_{stem}.ics"
+
+
+def _load_exam_schedule(client: Any, semester: str | None, exam_type: str) -> ExamSchedule:
+    """抓取考试安排并统一转换为 :class:`ApiError`。"""
+    try:
+        return client.fetch_exam_schedule(semester=semester, exam_type=exam_type)
+    except AuthError:
+        raise ApiError(401, "COOKIE_EXPIRED", "Cookie 已失效，请重新获取") from None
+    except (NetworkError, OSError) as exc:
+        _LOGGER.warning("获取考试安排失败：%s", _redact(str(exc)))
+        raise ApiError(500, "NETWORK_ERROR", "无法获取考试安排，请检查网络后重试") from None
+
+
 def _save_export(filename: str, ics_text: str) -> Path | None:
     """把导出的 ICS 另存一份到 ``.data/exports/`` 供排查；失败返回 None。"""
     try:
@@ -527,6 +594,35 @@ def _parse_future(query: dict[str, list[str]]) -> int:
     if not 0 <= value <= 20:
         raise ApiError(400, "BAD_FUTURE", "future 必须是 0–20 的整数")
     return value
+
+
+def _parse_bool_query(query: dict[str, list[str]], key: str) -> bool:
+    """解析布尔查询参数（``1/true/yes/on`` 为真）。"""
+    values = query.get(key) or []
+    raw = (values[0].strip() if values else "").lower()
+    return raw in ("1", "true", "yes", "on")
+
+
+def _parse_semester_query(query: dict[str, list[str]]) -> str | None:
+    """解析 ``?semester=YYYY-YYYY-N``；缺省返回 None。"""
+    values = query.get("semester") or []
+    raw = values[0].strip() if values else ""
+    if not raw:
+        return None
+    if not re.fullmatch(r"\d{4}-\d{4}-[12]", raw):
+        raise ApiError(400, "BAD_SEMESTER", "semester 格式错误，应形如 2026-2027-1")
+    return raw
+
+
+def _parse_exam_type_query(query: dict[str, list[str]]) -> str:
+    """解析 ``?type=`` 考试类型（1 期初 / 2 期中 / 3 期末，空表示全部）。"""
+    values = query.get("type") or query.get("exam_type") or []
+    raw = values[0].strip() if values else ""
+    if raw in ("", "all", "0"):
+        return ""
+    if raw not in EXAM_TYPE_NAMES:
+        raise ApiError(400, "BAD_EXAM_TYPE", "考试类型错误，可选 1(期初)/2(期中)/3(期末) 或留空")
+    return raw
 
 
 def _require_cookie() -> str:
@@ -766,6 +862,12 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/timetable":
             self._api_timetable(query)
             return
+        if path == "/api/exams":
+            self._api_exams(query)
+            return
+        if path == "/api/exams.ics":
+            self._api_export_exams(query)
+            return
         if path == "/api/export.ics":
             self._api_export(query)
             return
@@ -842,6 +944,20 @@ class AppHandler(BaseHTTPRequestHandler):
             self.send_header(key, value)
         self.end_headers()
         self._status_sent = status
+
+    def _send_ics_response(self, ics_text: str, filename: str) -> None:
+        """以附件形式发送 ICS 文件（UTF-8 文件名）。"""
+        body = ics_text.encode("utf-8")
+        disposition = (
+            'attachment; filename="kebiao.ics"; '
+            f"filename*=UTF-8''{quote(filename, safe='')}"
+        )
+        self._send_bytes(
+            200,
+            body,
+            "text/calendar; charset=utf-8",
+            [("Content-Disposition", disposition)],
+        )
 
     # -- 请求体 -----------------------------------------------------------
     def _read_body(self, limit: int = MAX_BODY_BYTES) -> bytes:
@@ -999,6 +1115,47 @@ class AppHandler(BaseHTTPRequestHandler):
         )
         self._send_json(200, payload)
 
+    # -- /api/exams -------------------------------------------------------
+    def _api_exams(self, query: dict[str, list[str]]) -> None:
+        """返回当前/指定学期的考试安排。"""
+        semester = _parse_semester_query(query)
+        exam_type = _parse_exam_type_query(query)
+        cookie = _require_cookie()
+        client = None
+        try:
+            client = STATE.client_factory(cookie)
+            schedule = _load_exam_schedule(client, semester, exam_type)
+        finally:
+            _close_client(client)
+        self._send_json(200, _exam_payload(schedule))
+
+    # -- /api/exams.ics ---------------------------------------------------
+    def _api_export_exams(self, query: dict[str, list[str]]) -> None:
+        """生成并下载考试安排 ICS（独立于周课表）。"""
+        semester = _parse_semester_query(query)
+        exam_type = _parse_exam_type_query(query)
+        cookie = _require_cookie()
+        client = None
+        try:
+            client = STATE.client_factory(cookie)
+            schedule = _load_exam_schedule(client, semester, exam_type)
+        finally:
+            _close_client(client)
+        events = events_from_exams(schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES)
+        if not events:
+            raise ApiError(400, "NO_EXAMS", "当前学期没有可导出的考试安排")
+        calendar_name = _exam_calendar_name(schedule)
+        filename = _exam_export_filename(schedule)
+        try:
+            ics_text = build_calendar(events, calendar_name)
+        except Exception as exc:
+            _LOGGER.warning("生成考试 ICS 失败：%s", _redact(str(exc)))
+            raise ApiError(500, "ICS_FAILED", "生成考试 ICS 文件失败，请稍后重试") from None
+        saved = _save_export(filename, ics_text)
+        if saved is not None:
+            _LOGGER.info("导出考试 ICS：%s（%d 场考试）", saved.name, len(events))
+        self._send_ics_response(ics_text, filename)
+
     # -- /api/qr/* --------------------------------------------------------
     def _api_qr_start(self) -> None:
         """启动扫码登录会话；已在运行则直接返回当前状态。"""
@@ -1145,14 +1302,16 @@ class AppHandler(BaseHTTPRequestHandler):
 
     # -- /api/export.ics --------------------------------------------------
     def _api_export(self, query: dict[str, list[str]]) -> None:
-        """生成并下载 ICS（可一次导出未来 N 周）。"""
+        """生成并下载 ICS（可一次导出未来 N 周；``exams=1`` 时合并考试安排）。"""
         target = _parse_date_query(query)
         future = _parse_future(query)
+        include_exams = _parse_bool_query(query, "exams")
         cookie = _require_cookie()
         monday = monday_of(target)
 
         weeks: list[WeekTimetable] = []
         warnings: list[str] = []
+        exam_schedule: ExamSchedule | None = None
         client = None
         try:
             client = STATE.client_factory(cookie)
@@ -1180,6 +1339,8 @@ class AppHandler(BaseHTTPRequestHandler):
                     warnings.append("周次未递增，停止导出")
                     break
                 weeks.append(tt)
+            if include_exams:
+                exam_schedule = _load_exam_schedule(client, None, "")
         finally:
             _close_client(client)
 
@@ -1191,6 +1352,11 @@ class AppHandler(BaseHTTPRequestHandler):
             events.extend(events_from_timetable(tt, reminder_minutes=DEFAULT_REMINDER_MINUTES))
         calendar_name = _calendar_name(weeks)
         filename = _export_filename(weeks)
+        if exam_schedule is not None:
+            events.extend(events_from_exams(exam_schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+        if exam_schedule is not None and exam_schedule.exams:
+            calendar_name = f"{calendar_name} + 考试安排"
+            filename = filename[:-4] + "_含考试.ics" if filename.endswith(".ics") else filename + "_含考试.ics"
         try:
             ics_text = build_calendar(events, calendar_name)
         except Exception as exc:
@@ -1208,17 +1374,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if warnings:
             _LOGGER.info("导出警告：%s", "；".join(warnings))
 
-        body = ics_text.encode("utf-8")
-        disposition = (
-            'attachment; filename="kebiao.ics"; '
-            f"filename*=UTF-8''{quote(filename, safe='')}"
-        )
-        self._send_bytes(
-            200,
-            body,
-            "text/calendar; charset=utf-8",
-            [("Content-Disposition", disposition)],
-        )
+        self._send_ics_response(ics_text, filename)
 
     # -- 日志 -------------------------------------------------------------
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002

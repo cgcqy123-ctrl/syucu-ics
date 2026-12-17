@@ -24,6 +24,14 @@ import requests
 import urllib3
 
 from . import config
+from .exam import (
+    EXAM_TYPE_NAMES,
+    ExamParseError,
+    ExamQueryOptions,
+    ExamSchedule,
+    parse_exam_list,
+    parse_exam_query,
+)
 from .timetable import NotInSemesterError as TimetableNotInSemesterError
 from .timetable import ParseError as TimetableParseError
 from .timetable import WeekTimetable, extract_week_info, monday_of, parse_loadkb
@@ -48,6 +56,8 @@ DEFAULT_USER_AGENT = (
 
 HOME_PATH = "/jsxsd/framework/xsMain_new.jsp"
 KB_PATH = "/jsxsd/framework/main_index_loadkb.jsp"
+EXAM_QUERY_PATH = "/jsxsd/xsks/xsksap_query"
+EXAM_LIST_PATH = "/jsxsd/xsks/xsksap_list"
 
 #: 登录页标记（SPEC §3.3）。
 _LOGIN_MARKER = "login-nav-item"
@@ -181,6 +191,60 @@ class JwxtClient:
         except TimetableParseError as exc:
             raise NetworkError(f"课表页面解析失败：{exc}") from exc
 
+    def fetch_exam_options(self) -> ExamQueryOptions:
+        """抓取并解析考试查询页的学年学期选项。
+
+        :raises AuthError: Cookie 无效/过期。
+        :raises NetworkError: 其它网络错误或页面无法解析。
+        """
+        html = self._get(EXAM_QUERY_PATH)
+        try:
+            return parse_exam_query(html)
+        except ExamParseError as exc:
+            raise NetworkError(f"考试查询页面解析失败：{exc}") from exc
+
+    def fetch_exam_schedule(
+        self, semester: str | None = None, exam_type: str | None = None
+    ) -> ExamSchedule:
+        """抓取并解析考试安排（默认当前学期、全部考试类型）。
+
+        :param semester: 学年学期值（如 ``2026-2027-1``），为空时用查询页选中的学期。
+        :param exam_type: 考试类型值（``1``/``2``/``3``），为空表示全部。
+        :raises AuthError: Cookie 无效/过期。
+        :raises NetworkError: 其它网络错误或页面无法解析。
+        """
+        try:
+            options = parse_exam_query(self._get(EXAM_QUERY_PATH))
+        except ExamParseError as exc:
+            raise NetworkError(f"考试查询页面解析失败：{exc}") from exc
+
+        chosen = (semester or "").strip() or options.selected_semester
+        if not chosen:
+            raise NetworkError("考试查询页面中未找到学年学期选项")
+        type_code = (exam_type or "").strip()
+        type_names = dict(options.exam_types) or dict(EXAM_TYPE_NAMES)
+        type_name = type_names.get(type_code, EXAM_TYPE_NAMES.get(type_code, ""))
+        semester_name = dict(options.semesters).get(chosen, chosen)
+        data = {
+            "xnxqid": chosen,
+            "xqlb": type_code,
+            "xqlbmc": type_name if type_code else "",
+            "sxxnxq": options.hidden.get("sxxnxq", ""),
+            "dqxnxq": options.hidden.get("dqxnxq", ""),
+            "ckbz": options.hidden.get("ckbz", ""),
+        }
+        html = self._post(EXAM_LIST_PATH, data=data)
+        try:
+            return parse_exam_list(
+                html,
+                semester=chosen,
+                semester_name=semester_name,
+                exam_type=type_code,
+                exam_type_name=type_name,
+            )
+        except ExamParseError as exc:
+            raise NetworkError(f"考试安排页面解析失败：{exc}") from exc
+
     def close(self) -> None:
         """关闭自己创建的 HTTP 会话（注入的 session 由调用方负责关闭）。"""
         if self._closed:
@@ -239,6 +303,28 @@ class JwxtClient:
         except OSError as exc:  # pragma: no cover - 极端网络环境
             raise NetworkError(f"请求教务系统失败：{exc}") from exc
 
+        return self._handle_response(response, path)
+
+    def _post(self, path: str, data: dict[str, str] | None = None) -> str:
+        """POST ``base_url + path``，统一处理超时/网络错误/登录失效。"""
+        url = f"{self.base_url}{path}"
+        try:
+            response = self.session.post(
+                url,
+                data=data,
+                timeout=self.timeout,
+                verify=False,
+                allow_redirects=True,
+            )
+        except requests.RequestException as exc:
+            raise NetworkError(f"请求教务系统失败：{exc}") from exc
+        except OSError as exc:  # pragma: no cover - 极端网络环境
+            raise NetworkError(f"请求教务系统失败：{exc}") from exc
+
+        return self._handle_response(response, path)
+
+    def _handle_response(self, response: Any, path: str) -> str:
+        """统一检查 HTTP 状态与登录页，并返回 UTF-8 文本。"""
         status = int(getattr(response, "status_code", 0) or 0)
         text = _decode_body(response)
         final_url = str(getattr(response, "url", "") or "")

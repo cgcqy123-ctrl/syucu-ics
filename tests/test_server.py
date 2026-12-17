@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from jwxt_ics import config, server
+from jwxt_ics.exam import ExamSchedule, ExamSlot
 from jwxt_ics.netclient import AuthError, HomeInfo, NotInSemesterError
 from jwxt_ics.server import serve
 from jwxt_ics.timetable import CellNote, CourseSlot, WeekTimetable
@@ -134,6 +135,36 @@ def make_week(week_no: int) -> WeekTimetable:
     )
 
 
+
+
+def make_exam_schedule() -> ExamSchedule:
+    """构造固定考试安排，供 /api/exams 与导出接口测试使用。"""
+    return ExamSchedule(
+        semester="2026-2027-1",
+        semester_name="2026年秋季学期",
+        exams=[
+            ExamSlot(
+                name="工程热力学",
+                exam_date=date(2026, 12, 17),
+                start=time(17, 0),
+                end=time(18, 30),
+                location="业精楼B406",
+                course_code="10302001",
+                teacher="沈琳",
+                session="第一场",
+            ),
+            ExamSlot(
+                name="大学英语1(3)",
+                exam_date=date(2027, 1, 6),
+                start=time(9, 30),
+                end=time(11, 30),
+                location="思成楼402",
+                course_code="10901003",
+                teacher="王郁文",
+            ),
+        ],
+    )
+
 class FakeClient:
     """测试用 ``JwxtClient``：``valid=False`` 时所有请求抛 ``AuthError``。"""
 
@@ -142,6 +173,7 @@ class FakeClient:
         self.valid = valid
         self.closed = False
         self.requests: list[str] = []
+        self.exam_empty = False
 
     def _check(self) -> None:
         if not self.valid:
@@ -177,6 +209,19 @@ class FakeClient:
         if monday == WEEK11_MONDAY + timedelta(weeks=1):
             return make_week(12)
         raise NotInSemesterError("当前日期不在教学周历内")
+
+    def fetch_exam_schedule(
+        self, semester: str | None = None, exam_type: str | None = None
+    ) -> ExamSchedule:
+        self._check()
+        self.requests.append(f"exams:{semester or ''}:{exam_type or ''}")
+        if self.exam_empty:
+            return ExamSchedule(
+                semester=semester or "2026-2027-1",
+                semester_name="2026年秋季学期",
+                exam_type=exam_type or "",
+            )
+        return make_exam_schedule()
 
     def close(self) -> None:
         self.closed = True
@@ -774,6 +819,100 @@ class ServerAPITests(unittest.TestCase):
         status, _headers, payload = self.http_json("/api/qr/capture", method="POST", raw_body=b"{}")
         self.assertEqual(status, 400)
         self.assert_error(payload, "QR_NOT_RUNNING")
+
+    # ------------------------------------------------------------- 考试安排
+    def test_exams_requires_cookie(self) -> None:
+        status, _headers, payload = self.http_json("/api/exams")
+        self.assertEqual(status, 401)
+        self.assert_error(payload, "COOKIE_EXPIRED")
+
+    def test_exams_payload(self) -> None:
+        self.preset_cookie()
+        status, _headers, payload = self.http_json("/api/exams")
+        self.assertEqual(status, 200)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["semester"], "2026-2027-1")
+        self.assertEqual(payload["semester_name"], "2026年秋季学期")
+        self.assertEqual(len(payload["exams"]), 2)
+        first = payload["exams"][0]
+        self.assertEqual(first["course_name"], "工程热力学")
+        self.assertEqual(first["date"], "2026-12-17")
+        self.assertEqual(first["weekday"], "星期四")
+        self.assertEqual(first["start"], "17:00")
+        self.assertEqual(first["end"], "18:30")
+        self.assertEqual(first["location"], "业精楼B406")
+        self.assertEqual(first["session"], "第一场")
+        self.assertEqual(first["course_code"], "10302001")
+        self.assertEqual(self.created[-1].requests[-1], "exams::")
+        self.assertTrue(self.created[-1].closed)
+
+    def test_exams_query_params_forwarded(self) -> None:
+        self.preset_cookie()
+        status, _headers, _payload = self.http_json("/api/exams?semester=2026-2027-1&type=3")
+        self.assertEqual(status, 200)
+        self.assertEqual(self.created[-1].requests[-1], "exams:2026-2027-1:3")
+
+    def test_exams_bad_type_and_semester(self) -> None:
+        self.preset_cookie()
+        status, _headers, payload = self.http_json("/api/exams?type=9")
+        self.assertEqual(status, 400)
+        self.assert_error(payload, "BAD_EXAM_TYPE")
+        status, _headers, payload = self.http_json("/api/exams?semester=oops")
+        self.assertEqual(status, 400)
+        self.assert_error(payload, "BAD_SEMESTER")
+
+    def test_export_combined_with_exams(self) -> None:
+        self.preset_cookie()
+        status, headers, raw = self.http("/api/export.ics?date=2026-11-02&future=0&exams=1")
+        self.assertEqual(status, 200)
+        self.assertIn("text/calendar", header_value(headers, "Content-Type"))
+        text = raw.decode("utf-8")
+        self.assertEqual(text.count("BEGIN:VEVENT"), 5)
+        self.assertIn("SUMMARY:【考试】工程热力学", text)
+        self.assertIn("SUMMARY:【考试】大学英语1(3)", text)
+        self.assertIn("SUMMARY:机电认知实训", text)
+        self.assertIn("考试安排", text)
+        disposition = unquote(header_value(headers, "Content-Disposition"))
+        self.assertIn("含考试.ics", disposition)
+        self.assertTrue(text.endswith("END:VCALENDAR\r\n"))
+
+    def test_export_without_exams_flag(self) -> None:
+        self.preset_cookie()
+        status, _headers, raw = self.http("/api/export.ics?date=2026-11-02&future=0")
+        self.assertEqual(status, 200)
+        text = raw.decode("utf-8")
+        self.assertEqual(text.count("BEGIN:VEVENT"), 3)
+        self.assertNotIn("【考试】", text)
+
+    def test_export_exams_only(self) -> None:
+        self.preset_cookie()
+        status, headers, raw = self.http("/api/exams.ics")
+        self.assertEqual(status, 200)
+        self.assertIn("text/calendar", header_value(headers, "Content-Type"))
+        text = raw.decode("utf-8")
+        self.assertEqual(text.count("BEGIN:VEVENT"), 2)
+        self.assertIn("SUMMARY:【考试】工程热力学", text)
+        self.assertIn("考试提醒", text)
+        disposition = unquote(header_value(headers, "Content-Disposition"))
+        self.assertIn("考试安排_2026-2027-1.ics", disposition)
+        saved = Path(os.environ["JWXT_DATA_DIR"]) / "exports" / "考试安排_2026-2027-1.ics"
+        self.assertTrue(saved.is_file())
+
+    def test_export_exams_empty_400(self) -> None:
+        self.preset_cookie()
+        created: list[FakeClient] = []
+
+        def factory(cookie: str) -> FakeClient:
+            client = FakeClient(cookie)
+            client.exam_empty = True
+            created.append(client)
+            return client
+
+        server.STATE.client_factory = factory  # type: ignore[assignment]
+        status, _headers, payload = self.http_json("/api/exams.ics")
+        self.assertEqual(status, 400)
+        self.assert_error(payload, "NO_EXAMS")
+        self.assertTrue(created and created[-1].closed)
 
     # ------------------------------------------------------------- 其他行为
     def test_dispatcher_error_does_not_leak_cookie(self) -> None:
