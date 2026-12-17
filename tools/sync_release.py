@@ -26,6 +26,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import requests
+
 REPO = "syucu-ics"
 ORG = ""
 CNB_API = "https://api.cnb.cool"
@@ -133,12 +135,30 @@ def cnb_upload_asset(release_id: str, path: Path, token: str) -> None:
     )
     if status not in (200, 201) or not isinstance(data, dict) or not data.get("upload_url"):
         raise SystemExit(f"CNB 获取上传地址失败：{status} {str(data)[:300]}")
-    req = urllib.request.Request(data["upload_url"], method="PUT")
-    req.add_header("Content-Type", "application/octet-stream")
-    req.add_header("Content-Length", str(size))
-    with path.open("rb") as handle, _open(req, timeout=900) as resp:
-        if resp.status not in (200, 201, 204):
-            raise SystemExit(f"CNB 上传 {path.name} 失败：{resp.status}")
+    upload_url = data["upload_url"]
+    last_error = ""
+    for attempt in range(1, 3):
+        try:
+            with path.open("rb") as handle:
+                resp = requests.put(
+                    upload_url,
+                    data=handle,
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": str(size),
+                    },
+                    timeout=(30, 900),
+                )
+        except requests.RequestException as exc:
+            last_error = str(exc)
+            log(f"CNB 上传 {path.name} 第 {attempt} 次失败：{last_error}")
+            continue
+        if resp.status_code in (200, 201, 204):
+            break
+        last_error = f"HTTP {resp.status_code} {resp.text[:200]}"
+        log(f"CNB 上传 {path.name} 第 {attempt} 次失败：{last_error}")
+    else:
+        raise SystemExit(f"CNB 上传 {path.name} 失败：{last_error}")
     status, _ = http_json(data["verify_url"], method="POST", token=token)
     if status not in (200, 201):
         raise SystemExit(f"CNB 确认上传失败：{status}")
