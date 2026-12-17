@@ -22,6 +22,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -60,12 +61,20 @@ def http_json(url, method="GET", payload=None, headers=None, token=None, timeout
         req.add_header("Content-Type", "application/json")
     for key, value in (headers or {}).items():
         req.add_header(key, value)
-    with _open(req, timeout) as resp:
-        raw = resp.read()
+    try:
+        with _open(req, timeout) as resp:
+            raw = resp.read()
+            try:
+                return resp.status, (json.loads(raw.decode("utf-8")) if raw else None)
+            except ValueError:
+                return resp.status, raw
+    except urllib.error.HTTPError as exc:
+        # GitHub 查询不存在的 Release 会返回 404；按状态码交给调用方判断。
+        raw = exc.read()
         try:
-            return resp.status, (json.loads(raw.decode("utf-8")) if raw else None)
+            return exc.code, (json.loads(raw.decode("utf-8")) if raw else None)
         except ValueError:
-            return resp.status, raw
+            return exc.code, raw
 
 
 def github_token() -> str:
