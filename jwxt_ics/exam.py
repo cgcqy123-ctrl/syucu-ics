@@ -14,7 +14,7 @@ from datetime import date, datetime, time, timedelta, timezone, tzinfo
 
 import lxml.html
 
-from .ics import IcsError, IcsEvent, UID_SUFFIX
+from .ics import MAX_REMINDER_MINUTES, IcsError, IcsEvent, UID_SUFFIX
 from .timetable import ParseError
 
 try:  # 与 ics.py 一致：Windows 缺少 tzdata 时用固定 +08:00 兜底
@@ -383,6 +383,8 @@ def _validate_reminder(minutes: int) -> None:
         raise IcsError("提醒分钟数必须是整数")
     if minutes < 0:
         raise IcsError("提醒分钟数不能为负数")
+    if minutes > MAX_REMINDER_MINUTES:
+        raise IcsError(f"提醒分钟数不能超过 {MAX_REMINDER_MINUTES}（7 天）")
 
 
 def _clean_text(value: str) -> str:

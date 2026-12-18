@@ -12,8 +12,9 @@
 - ``GET /api/timetable?date=YYYY-MM-DD``：目标日期所在教学周的课表
 - ``GET /api/exams?semester=&type=``：当前/指定学期的考试安排
 - ``GET /api/exams.ics``：仅下载考试安排 ICS
-- ``GET /api/export.ics?date=YYYY-MM-DD&future=N&exams=1``：下载 ICS 日历文件
-  （``exams=1`` 时把当前学期考试安排一并写入同一个 ICS）
+- ``POST /api/settings``：保存用户设置（如 ``reminder_minutes``）
+- ``GET /api/export.ics?date=YYYY-MM-DD&future=N&exams=1&reminder=15``：下载 ICS 日历文件
+  （``exams=1`` 时把当前学期考试安排一并写入同一个 ICS；``reminder`` 为提前提醒分钟数，0=不提醒）
 
 统一 JSON 错误格式 ``{"ok": false, "error": "<CODE>", "message": "<中文提示>"}``；
 Cookie 失效返回 401，参数错误返回 400，其他返回 500。服务日志写
@@ -40,7 +41,7 @@ from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from . import config
 from .exam import EXAM_TYPE_NAMES, ExamSchedule, events_from_exams
-from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable
+from .ics import build_calendar, events_from_timetable
 from .netclient import (
     AuthError,
     JwxtClient,
@@ -603,6 +604,32 @@ def _parse_bool_query(query: dict[str, list[str]], key: str) -> bool:
     return raw in ("1", "true", "yes", "on")
 
 
+def _parse_reminder_query(query: dict[str, list[str]], cfg: dict[str, Any]) -> int:
+    """解析 ``?reminder=MINUTES``（0–10080 的整数）。
+
+    缺省时读取配置 ``reminder_minutes``（无则 15）；非法值抛 400 ``BAD_REMINDER``。
+    """
+    values = query.get("reminder") or query.get("reminder_minutes") or []
+    raw = values[0].strip() if values else ""
+    if not raw:
+        return config.normalize_reminder_minutes(cfg.get("reminder_minutes"))
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ApiError(
+            400,
+            "BAD_REMINDER",
+            f"提醒分钟数必须是 0–{config.MAX_REMINDER_MINUTES} 的整数",
+        ) from None
+    if not 0 <= value <= config.MAX_REMINDER_MINUTES:
+        raise ApiError(
+            400,
+            "BAD_REMINDER",
+            f"提醒分钟数必须是 0–{config.MAX_REMINDER_MINUTES} 的整数",
+        )
+    return value
+
+
 def _parse_semester_query(query: dict[str, list[str]]) -> str | None:
     """解析 ``?semester=YYYY-YYYY-N``；缺省返回 None。"""
     values = query.get("semester") or []
@@ -878,6 +905,9 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/cookie":
             self._api_set_cookie()
             return
+        if path == "/api/settings":
+            self._api_set_settings()
+            return
         if path == "/api/update/check":
             self._api_update_check()
             return
@@ -1029,6 +1059,7 @@ class AppHandler(BaseHTTPRequestHandler):
             "week": snapshot["week"],
             "total_weeks": snapshot["total_weeks"],
             "student": _student_brief(student),
+            "reminder_minutes": config.normalize_reminder_minutes(cfg.get("reminder_minutes")),
             "qr": _qr_snapshot(),
         }
         self._send_json(200, payload)
@@ -1087,6 +1118,36 @@ class AppHandler(BaseHTTPRequestHandler):
             response["warning"] = result["warning"]
         self._send_json(200, response)
 
+    # -- POST /api/settings -----------------------------------------------
+    def _api_set_settings(self) -> None:
+        """保存用户设置（目前支持 ``reminder_minutes``）。"""
+        data = self._read_json()
+        if "reminder_minutes" not in data:
+            raise ApiError(400, "BAD_SETTINGS", "缺少 reminder_minutes")
+        raw = data.get("reminder_minutes")
+        if isinstance(raw, bool) or not isinstance(raw, (int, str)):
+            raise ApiError(
+                400,
+                "BAD_REMINDER",
+                f"提醒分钟数必须是 0–{config.MAX_REMINDER_MINUTES} 的整数",
+            )
+        try:
+            value = int(raw)
+        except (TypeError, ValueError):
+            raise ApiError(
+                400,
+                "BAD_REMINDER",
+                f"提醒分钟数必须是 0–{config.MAX_REMINDER_MINUTES} 的整数",
+            ) from None
+        if not 0 <= value <= config.MAX_REMINDER_MINUTES:
+            raise ApiError(
+                400,
+                "BAD_REMINDER",
+                f"提醒分钟数必须是 0–{config.MAX_REMINDER_MINUTES} 的整数",
+            )
+        config.save_config({"reminder_minutes": value})
+        self._send_json(200, {"ok": True, "reminder_minutes": value})
+
     # -- /api/timetable ---------------------------------------------------
     def _api_timetable(self, query: dict[str, list[str]]) -> None:
         """返回目标日期所在教学周的课表。"""
@@ -1134,6 +1195,7 @@ class AppHandler(BaseHTTPRequestHandler):
         """生成并下载考试安排 ICS（独立于周课表）。"""
         semester = _parse_semester_query(query)
         exam_type = _parse_exam_type_query(query)
+        reminder = _parse_reminder_query(query, config.load_config())
         cookie = _require_cookie()
         client = None
         try:
@@ -1141,7 +1203,7 @@ class AppHandler(BaseHTTPRequestHandler):
             schedule = _load_exam_schedule(client, semester, exam_type)
         finally:
             _close_client(client)
-        events = events_from_exams(schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES)
+        events = events_from_exams(schedule, reminder_minutes=reminder)
         if not events:
             raise ApiError(400, "NO_EXAMS", "当前学期没有可导出的考试安排")
         calendar_name = _exam_calendar_name(schedule)
@@ -1306,6 +1368,7 @@ class AppHandler(BaseHTTPRequestHandler):
         target = _parse_date_query(query)
         future = _parse_future(query)
         include_exams = _parse_bool_query(query, "exams")
+        reminder = _parse_reminder_query(query, config.load_config())
         cookie = _require_cookie()
         monday = monday_of(target)
 
@@ -1349,11 +1412,11 @@ class AppHandler(BaseHTTPRequestHandler):
 
         events = []
         for tt in weeks:
-            events.extend(events_from_timetable(tt, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+            events.extend(events_from_timetable(tt, reminder_minutes=reminder))
         calendar_name = _calendar_name(weeks)
         filename = _export_filename(weeks)
         if exam_schedule is not None:
-            events.extend(events_from_exams(exam_schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+            events.extend(events_from_exams(exam_schedule, reminder_minutes=reminder))
         if exam_schedule is not None and exam_schedule.exams:
             calendar_name = f"{calendar_name} + 考试安排"
             filename = filename[:-4] + "_含考试.ics" if filename.endswith(".ics") else filename + "_含考试.ics"

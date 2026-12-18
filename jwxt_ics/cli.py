@@ -3,9 +3,9 @@
 用法：
     python -m jwxt_ics                     # 启动 Windows 原生窗口（源码运行）
     python -m jwxt_ics serve [--port 8765] [--no-browser] [--browser]
-    python -m jwxt_ics export [--date YYYY-MM-DD] [--future N] [--out FILE] [--cookie "..."]
+    python -m jwxt_ics export [--date YYYY-MM-DD] [--future N] [--reminder MIN] [--out FILE] [--cookie "..."]
     python -m jwxt_ics export --exams       # 周课表与考试安排合并导出
-    python -m jwxt_ics exams [--semester ...]  # 仅导出考试安排 ICS
+    python -m jwxt_ics exams [--semester ...] [--reminder MIN]  # 仅导出考试安排 ICS
     python -m jwxt_ics login [--timeout 300]
     python -m jwxt_ics check
 """
@@ -33,10 +33,12 @@ from .config import (
     load_config,
     mask_cookie,
     normalize_cookie,
+    normalize_reminder_minutes,
+    MAX_REMINDER_MINUTES,
     save_config,
     schedule_data_cleanup,
 )
-from .ics import DEFAULT_REMINDER_MINUTES, build_calendar, events_from_timetable, write_ics
+from .ics import build_calendar, events_from_timetable, write_ics
 from .exam import events_from_exams
 from .netclient import AuthError, JwxtClient, NetworkError, NotInSemesterError
 from .timetable import WeekTimetable, monday_of
@@ -66,6 +68,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_export.add_argument("--out", default=None, help="输出 ics 路径")
     p_export.add_argument("--cookie", default=None, help="临时指定 cookie（不写入配置文件）")
     p_export.add_argument("--exams", action="store_true", help="同时导出当前学期考试安排")
+    p_export.add_argument(
+        "--reminder",
+        type=int,
+        default=None,
+        help="提前提醒分钟数（0=不提醒；默认读取配置，初始 15）",
+    )
 
     p_exams = sub.add_parser("exams", help="查询考试安排并导出 ICS")
     p_exams.add_argument("--semester", default=None, help="学年学期（如 2026-2027-1），默认当前学期")
@@ -74,6 +82,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_exams.add_argument("--out", default=None, help="输出 ics 路径")
     p_exams.add_argument("--cookie", default=None, help="临时指定 cookie（不写入配置文件）")
+    p_exams.add_argument(
+        "--reminder",
+        type=int,
+        default=None,
+        help="提前提醒分钟数（0=不提醒；默认读取配置，初始 15）",
+    )
 
     p_login = sub.add_parser("login", help="打开登录窗口，登录后按回车手动获取并保存 cookie")
     p_login.add_argument("--timeout", type=float, default=300.0, help="等待登录窗口就绪的超时秒数（默认 300）")
@@ -91,6 +105,15 @@ def _make_client(cookie: str, *, base_url: str | None = None, sjms: str | None =
 
 def _print_error(message: str) -> None:
     print(f"[错误] {message}", file=sys.stderr)
+
+
+def _resolve_reminder_minutes(value: int | None, cfg: dict[str, object]) -> int:
+    """解析命令行 ``--reminder``；未指定时读取配置，非法范围抛 ValueError。"""
+    if value is None:
+        return normalize_reminder_minutes(cfg.get("reminder_minutes"))
+    if not 0 <= value <= MAX_REMINDER_MINUTES:
+        raise ValueError(f"--reminder 取值应在 0~{MAX_REMINDER_MINUTES} 之间（0=不提醒）")
+    return value
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
@@ -294,6 +317,11 @@ def _cmd_export(args: argparse.Namespace) -> int:
     if not 0 <= args.future <= 20:
         _print_error("--future 取值应在 0~20 之间")
         return 1
+    try:
+        reminder = _resolve_reminder_minutes(args.reminder, config)
+    except ValueError as exc:
+        _print_error(str(exc))
+        return 1
 
     try:
         target = date.fromisoformat(args.date) if args.date else _today()
@@ -333,9 +361,9 @@ def _cmd_export(args: argparse.Namespace) -> int:
 
     events = []
     for timetable in weeks:
-        events.extend(events_from_timetable(timetable, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+        events.extend(events_from_timetable(timetable, reminder_minutes=reminder))
     if exam_schedule is not None:
-        events.extend(events_from_exams(exam_schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES))
+        events.extend(events_from_exams(exam_schedule, reminder_minutes=reminder))
     if not events:
         _print_error("本周没有可导出的课程（可能为假期或课表为空）。")
         return 1
@@ -384,6 +412,11 @@ def _cmd_exams(args: argparse.Namespace) -> int:
     except ValueError as exc:
         _print_error(str(exc))
         return 1
+    try:
+        reminder = _resolve_reminder_minutes(args.reminder, config)
+    except ValueError as exc:
+        _print_error(str(exc))
+        return 1
     client = _make_client(cookie, base_url=config.get("base_url"), sjms=config.get("sjms_value"))
     try:
         schedule = client.fetch_exam_schedule(
@@ -399,7 +432,7 @@ def _cmd_exams(args: argparse.Namespace) -> int:
         _print_error(f"获取考试安排失败：{exc}")
         return 1
 
-    events = events_from_exams(schedule, reminder_minutes=DEFAULT_REMINDER_MINUTES)
+    events = events_from_exams(schedule, reminder_minutes=reminder)
     if not events:
         _print_error("当前学期没有可导出的考试安排。")
         return 1

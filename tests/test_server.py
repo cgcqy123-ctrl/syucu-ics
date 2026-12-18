@@ -420,6 +420,7 @@ class ServerAPITests(unittest.TestCase):
         self.assertEqual(payload["student"], {"name": "", "id": ""})
         self.assertEqual(payload["qr"]["state"], "idle")
         self.assertEqual(payload["qr"]["screenshot_seq"], 0)
+        self.assertEqual(payload["reminder_minutes"], 15)
         # /api/status 不允许发起网络请求
         self.assertEqual(self.created, [])
 
@@ -646,6 +647,64 @@ class ServerAPITests(unittest.TestCase):
         status, _headers, payload = self.http_json("/api/export.ics?date=oops")
         self.assertEqual(status, 400)
         self.assert_error(payload, "BAD_DATE")
+
+    def test_export_custom_reminder_and_disable(self) -> None:
+        self.preset_cookie()
+        status, _headers, raw = self.http("/api/export.ics?date=2026-11-04&reminder=30")
+        self.assertEqual(status, 200)
+        text = raw.decode("utf-8")
+        self.assertEqual(text.count("BEGIN:VALARM"), 3)
+        self.assertIn("TRIGGER:-PT30M", text)
+
+        status, _headers, raw = self.http("/api/export.ics?date=2026-11-04&reminder=0")
+        self.assertEqual(status, 200)
+        self.assertNotIn("BEGIN:VALARM", raw.decode("utf-8"))
+
+        # 合并考试导出时课表与考试都使用同一个提醒分钟数
+        status, _headers, raw = self.http(
+            "/api/export.ics?date=2026-11-02&future=0&exams=1&reminder=20"
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(raw.decode("utf-8").count("TRIGGER:-PT20M"), 5)
+
+    def test_export_bad_reminder_400(self) -> None:
+        self.preset_cookie()
+        for value in ("-1", "10081", "abc"):
+            status, _headers, payload = self.http_json(
+                f"/api/export.ics?date=2026-11-04&reminder={value}"
+            )
+            self.assertEqual(status, 400, value)
+            self.assert_error(payload, "BAD_REMINDER")
+
+    def test_exams_ics_custom_reminder(self) -> None:
+        self.preset_cookie()
+        status, _headers, raw = self.http("/api/exams.ics?reminder=45")
+        self.assertEqual(status, 200)
+        text = raw.decode("utf-8")
+        self.assertEqual(text.count("BEGIN:VALARM"), 2)
+        self.assertIn("TRIGGER:-PT45M", text)
+
+    def test_settings_reminder_persists_and_applies(self) -> None:
+        self.preset_cookie()
+        status, _headers, payload = self.http_json(
+            "/api/settings", method="POST", body={"reminder_minutes": 25}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["reminder_minutes"], 25)
+        self.assertEqual(config.load_config()["reminder_minutes"], 25)
+
+        _status, _headers, status_payload = self.http_json("/api/status")
+        self.assertEqual(status_payload["reminder_minutes"], 25)
+
+        status, _headers, raw = self.http("/api/export.ics?date=2026-11-04")
+        self.assertEqual(status, 200)
+        self.assertIn("TRIGGER:-PT25M", raw.decode("utf-8"))
+
+        status, _headers, payload = self.http_json(
+            "/api/settings", method="POST", body={"reminder_minutes": -1}
+        )
+        self.assertEqual(status, 400)
+        self.assert_error(payload, "BAD_REMINDER")
 
     # ------------------------------------------------------------- 静态文件
     def test_index_page(self) -> None:

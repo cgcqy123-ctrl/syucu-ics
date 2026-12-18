@@ -38,6 +38,7 @@ __all__ = [
     "TIMEZONE_NAME",
     "PRODID",
     "DEFAULT_REMINDER_MINUTES",
+    "MAX_REMINDER_MINUTES",
 ]
 
 TIMEZONE_NAME: str = "Asia/Shanghai"
@@ -57,6 +58,9 @@ VALARM_DESCRIPTION: str = "课程提醒"
 
 DEFAULT_REMINDER_MINUTES: int = 15
 """应用默认的课前提醒分钟数（网页与命令行导出均使用）。"""
+
+MAX_REMINDER_MINUTES: int = 10080
+"""提醒分钟数上限（7 天），超过视为非法。"""
 
 _MAX_LINE_OCTETS: int = 75
 """RFC5545 单行上限（不含 CRLF；续行含行首空格）。"""
@@ -241,6 +245,8 @@ def _validate_reminder(minutes: int) -> None:
         raise IcsError("提醒分钟数必须是整数")
     if minutes < 0:
         raise IcsError("提醒分钟数不能为负数")
+    if minutes > MAX_REMINDER_MINUTES:
+        raise IcsError(f"提醒分钟数不能超过 {MAX_REMINDER_MINUTES}（7 天）")
 
 
 def _fold_line(line: str) -> str:

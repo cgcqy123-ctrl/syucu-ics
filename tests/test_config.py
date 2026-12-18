@@ -98,6 +98,7 @@ class ConfigFileTest(unittest.TestCase):
         self.assertEqual(cfg["base_url"], config.DEFAULT_BASE_URL)
         self.assertEqual(cfg["sjms_value"], config.DEFAULT_SJMS_VALUE)
         self.assertEqual(cfg["cookie"], "")
+        self.assertEqual(cfg["reminder_minutes"], config.DEFAULT_REMINDER_MINUTES)
 
     def test_save_and_load_roundtrip(self) -> None:
         saved = config.save_config({"cookie": "a=1; b=2", "student": {"name": "测试"}})
@@ -119,6 +120,25 @@ class ConfigFileTest(unittest.TestCase):
         Path(os.environ["JWXT_CONFIG"]).write_text("not json", encoding="utf-8")
         cfg = config.load_config()
         self.assertEqual(cfg["base_url"], config.DEFAULT_BASE_URL)
+
+    def test_reminder_minutes_roundtrip_and_fallback(self) -> None:
+        config.save_config({"reminder_minutes": 30})
+        self.assertEqual(config.load_config()["reminder_minutes"], 30)
+        Path(os.environ["JWXT_CONFIG"]).write_text(
+            json.dumps({"reminder_minutes": "bad"}), encoding="utf-8"
+        )
+        self.assertEqual(
+            config.load_config()["reminder_minutes"], config.DEFAULT_REMINDER_MINUTES
+        )
+        self.assertEqual(config.normalize_reminder_minutes(0), 0)
+        self.assertEqual(
+            config.normalize_reminder_minutes(config.MAX_REMINDER_MINUTES),
+            config.MAX_REMINDER_MINUTES,
+        )
+        self.assertEqual(
+            config.normalize_reminder_minutes(config.MAX_REMINDER_MINUTES + 1),
+            config.DEFAULT_REMINDER_MINUTES,
+        )
 
 
 if __name__ == "__main__":

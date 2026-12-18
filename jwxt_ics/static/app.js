@@ -10,6 +10,8 @@
   const QR_ACTIVE_STATES = ["starting", "waiting_scan"];
   const QR_POLL_MS = 1200;      // 扫码状态轮询间隔
   const QR_SCREEN_MS = 1500;    // 登录窗口截图轮询间隔
+  const DEFAULT_REMINDER_MINUTES = 15;
+  const MAX_REMINDER_MINUTES = 10080;
 
   let selectedDate = todayString();
   let qrPollTimer = null;
@@ -66,6 +68,40 @@
       return "—";
     }
     return String(text).replace("T", " ").replace(/\+\d{2}:\d{2}$/, "").replace(/\.\d+$/, "");
+  }
+
+  function getReminderMinutes() {
+    const input = $("reminder-minutes");
+    let value = input ? parseInt(input.value, 10) : DEFAULT_REMINDER_MINUTES;
+    if (isNaN(value)) {
+      value = DEFAULT_REMINDER_MINUTES;
+    }
+    if (value < 0) {
+      value = 0;
+    } else if (value > MAX_REMINDER_MINUTES) {
+      value = MAX_REMINDER_MINUTES;
+    }
+    if (input) {
+      input.value = String(value);
+    }
+    return value;
+  }
+
+  async function saveReminderSetting() {
+    const input = $("reminder-minutes");
+    const minutes = getReminderMinutes();
+    try {
+      const data = await requestJson("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reminder_minutes: minutes })
+      });
+      if (data && typeof data.reminder_minutes === "number") {
+        input.value = String(data.reminder_minutes);
+      }
+    } catch (err) {
+      showAlert("保存提醒设置失败：" + err.message, "error");
+    }
   }
 
   function showAlert(message, type) {
@@ -217,6 +253,12 @@
       $("status-week").textContent = "";
     }
     $("status-meta").textContent = "更新时间：" + formatUpdatedAt(data.cookie_updated_at);
+    if (typeof data.reminder_minutes === "number") {
+      const reminderInput = $("reminder-minutes");
+      if (reminderInput && document.activeElement !== reminderInput) {
+        reminderInput.value = String(data.reminder_minutes);
+      }
+    }
   }
 
   // -------------------------------------------------------------- 课表
@@ -525,8 +567,10 @@
 
   async function exportIcs(future) {
     const dateText = selectedDate || todayString();
+    const reminder = getReminderMinutes();
     let url = "/api/export.ics?date=" + encodeURIComponent(dateText) +
-      "&future=" + encodeURIComponent(future);
+      "&future=" + encodeURIComponent(future) +
+      "&reminder=" + encodeURIComponent(reminder);
     if ($("include-exams").checked) {
       url += "&exams=1";
     }
@@ -535,7 +579,11 @@
   }
 
   async function exportExams() {
-    await downloadIcsFile("/api/exams.ics", $("btn-export-exams"));
+    const reminder = getReminderMinutes();
+    await downloadIcsFile(
+      "/api/exams.ics?reminder=" + encodeURIComponent(reminder),
+      $("btn-export-exams")
+    );
   }
 
   // -------------------------------------------------------------- 扫码
@@ -763,6 +811,7 @@
     $("btn-save-cookie").addEventListener("click", saveCookie);
     $("btn-exam-refresh").addEventListener("click", function () { loadExams(false); });
     $("btn-export-exams").addEventListener("click", exportExams);
+    $("reminder-minutes").addEventListener("change", saveReminderSetting);
 
     $("date-input").addEventListener("change", function (event) {
       const value = event.target.value;

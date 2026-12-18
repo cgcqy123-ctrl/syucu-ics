@@ -142,7 +142,14 @@
         </label>
         <button id="btn-export-future" class="btn btn-primary" type="button">下载未来 N 周</button>
       </div>
-      <p class="hint">默认 3 周，即「本周 + 未来 3 周」共最多 4 周；教学周结束后会自动停止。</p>
+      <div class="row export-row">
+        <label class="future-label" for="reminder-minutes">
+          提前
+          <input type="number" id="reminder-minutes" min="0" max="10080" step="1" value="15"> 分钟提醒
+        </label>
+        <span class="hint">0 = 不提醒；课表与考试 ICS 共用，修改后自动保存</span>
+      </div>
+      <p class="hint">默认 3 周，即「本周 + 未来 3 周」共最多 4 周；教学周结束后会自动停止。提醒分钟数范围 0–10080（最多 7 天）。</p>
     </section>
   </main>
 

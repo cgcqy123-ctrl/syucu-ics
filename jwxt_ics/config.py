@@ -34,6 +34,10 @@ DEFAULT_TARGET_COOKIE: str = "wengine_vpn_ticketvpn_syucu_edu_cn"
 DEFAULT_QR_TIMEOUT: float = 300.0
 #: 点击「获取 Cookie」后等待浏览器读取结果的最长时间（秒）。
 DEFAULT_QR_CAPTURE_TIMEOUT: float = 300.0
+#: ICS 默认提前多少分钟提醒（0 表示不提醒），可在网页或配置中修改。
+DEFAULT_REMINDER_MINUTES: int = 15
+#: 提醒分钟数上限（7 天），避免误填过大的值。
+MAX_REMINDER_MINUTES: int = 10080
 
 CST = timezone(timedelta(hours=8))
 
@@ -163,8 +167,26 @@ def _defaults() -> dict[str, Any]:
         "sjms_value": DEFAULT_SJMS_VALUE,
         "login_url": DEFAULT_LOGIN_URL,
         "student": {},
+        "reminder_minutes": DEFAULT_REMINDER_MINUTES,
         "updated_at": "",
     }
+
+
+def normalize_reminder_minutes(value: Any, *, default: int = DEFAULT_REMINDER_MINUTES) -> int:
+    """把提醒分钟数规范化为 ``0..MAX_REMINDER_MINUTES`` 的整数。
+
+    非法值（非数字、布尔、负数、超过上限）返回 ``default``，不抛异常，
+    便于读取旧配置或损坏配置时安全回退。
+    """
+    if isinstance(value, bool):
+        return default
+    try:
+        minutes = int(value)
+    except (TypeError, ValueError):
+        return default
+    if minutes < 0 or minutes > MAX_REMINDER_MINUTES:
+        return default
+    return minutes
 
 
 def load_config() -> dict[str, Any]:
@@ -182,6 +204,7 @@ def load_config() -> dict[str, Any]:
             data[key] = value
     if not isinstance(data.get("student"), dict):
         data["student"] = {}
+    data["reminder_minutes"] = normalize_reminder_minutes(data.get("reminder_minutes"))
     return data
 
 

@@ -18,6 +18,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 
 from jwxt_ics.ics import (
+    MAX_REMINDER_MINUTES,
     PRODID,
     TIMEZONE_NAME,
     IcsError,
@@ -661,6 +662,22 @@ class ValarmTest(_IcsAssertMixin):
     def test_negative_reminder_raises(self) -> None:
         with self.assertRaises(IcsError):
             build_calendar([_simple_event()], "负提醒", reminder_minutes=-5)
+
+    def test_custom_reminder_minutes(self) -> None:
+        events = events_from_timetable(_timetable(), reminder_minutes=45)
+        text = build_calendar(events, "提前45分钟提醒")
+        for event in _children(_parse_ics(text), "VEVENT"):
+            alarms = _children(event, "VALARM")
+            self.assertEqual(len(alarms), 1)
+            self.assertEqual(_value(alarms[0], "TRIGGER"), "-PT45M")
+
+    def test_reminder_over_max_raises(self) -> None:
+        with self.assertRaises(IcsError):
+            build_calendar(
+                [_simple_event()],
+                "提醒过大",
+                reminder_minutes=MAX_REMINDER_MINUTES + 1,
+            )
 
 
 # ---------------------------------------------------------------------------
